@@ -22,16 +22,17 @@ description: アプリ（sinlab-study）の変更が正しく動くことを確�
 
 ## 2. 標準セット（push の前）
 
-`AGENTS.md` のとおり、`bun run test:all` を通す。中身は build → db:types → lint → format → check → test → test:jsc の順（`package.json`）。
+場面によって使うものが違う。
 
-- `db:types` の接続情報がない環境では `test:all` が途中で止まる。そのときは `bun run lint` / `bun run check` / `bunx tsc --noEmit` / `bun run test` / `bun run test:jsc` / `bun run build` を個別に通し、`db:types` を実行していないことを PR に書く（Issue テンプレートの「CI通過」と同じ並び）。
+- **Issue テンプレートの完了条件で自動ループしているとき**: テンプレートの「CI通過」に従い、`bun run lint` / `bun run check` / `bunx tsc --noEmit` / `bun run test` / `bun run test:jsc` / `bun run build` を個別に通す。`test:all` は使わない（中の `db:types` が実 DB に接続するため）。DB スキーマを変えたときだけ `bun run db:types` を足す。
+- **それ以外（ループの外で push するとき）**: `AGENTS.md` のとおり `bun run test:all` を通す。中身は build → db:types → lint → format → check → test → test:jsc（`package.json`）。`db:types` の接続情報がない環境では途中で止まるので、上の個別コマンドを通し、`db:types` を実行していないことを PR に書く。
 - `format` と `check` はファイルを書き換える。実行後に `git status` で、意図しない差分（例: `app/types/lib/database.types.ts`）がないかを見る。
 - CI は変更したパスに応じて動く（`.github/workflows/`）。たとえば `supabase/**` だけを変えると `test.yml` は動かず、`db-privileges.yml` が動く。
 
 ## 3. 画面で確かめる
 
 1. `bun run dev` をバックグラウンドで起動し、`curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/login` が `200` になるまで待つ。
-2. Playwright でページを開いてスクリーンショットを撮る。クラウドでは Chromium が入っていて、`require('playwright')` がそのまま使える。
+2. Playwright でページを開いてスクリーンショットを撮る。クラウドでは Chromium が入っていて、`require('playwright')` がそのまま使える。次をファイルに保存して `bun <ファイル>.js` で実行する（`node` では `require` とトップレベル `await` の併用で落ちる）。
 
    ```js
    const { chromium } = require("playwright");
@@ -44,13 +45,13 @@ description: アプリ（sinlab-study）の変更が正しく動くことを確�
 
 3. 終わったら dev サーバーを止める。
 
-**ログインなしで見られるページ**: `/login`、`/demo` 以下（お試し公開の Phase 1）、`/rejected`。それ以外は `/login` へリダイレクトされる（`proxy.ts` の `shouldSkipMiddleware()`）。リダイレクト先が正しいかは `curl -s -o /dev/null -w '%{http_code} %{redirect_url}'` で確かめられる。
+**ログインなしで見られるページ**: `/login`、`/demo` 以下（お試し公開の Phase 1）、`/rejected`、`/offline`。それ以外の画面は `/login` へリダイレクトされる（`proxy.ts` の `shouldSkipMiddleware()`）。リダイレクト先が正しいかは `curl -s -o /dev/null -w '%{http_code} %{redirect_url}'` で確かめられる。
 
 **注意**
 
 - `bun run dev` は、エージェントから起動すると `AGENTS.md` の末尾に Next.js の `nextjs-agent-rules` ブロックを書き足す。dev サーバーを止めたあと `git checkout AGENTS.md` で戻し、コミットに含めない。
 - dev サーバーは、その環境の環境変数が指す Supabase につながる。どのプロジェクトか分からないときは、書き込みを伴う操作（提出・進捗・管理画面の保存）をしない。
-- `.env.local` も環境変数もないと、プロキシはフェイルクローズで全ページを `/login` へ送る。
+- `.env.local` も環境変数もないと、プロキシはフェイルクローズでログインが要る画面をすべて `/login` へ送る。ログイン不要のページはプロキシを通らないので、そのまま開くが、Supabase を読むページ（`/demo` など）はデータの取得に失敗する。
 
 ## 4. エージェントでは確かめられないもの
 
