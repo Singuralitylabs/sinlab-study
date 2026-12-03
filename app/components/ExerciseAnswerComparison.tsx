@@ -136,19 +136,17 @@ export function ExerciseAnswerComparison({
           </div>
           {rows ? (
             <ComparisonRows rows={rows} />
-          ) : (
+          ) : url !== null ? (
             <>
               <div className="min-w-0">
-                {url !== null ? (
-                  <p className="text-sm text-muted-foreground break-all">{url}</p>
-                ) : (
-                  <SubmissionFiles files={files} />
-                )}
+                <p className="text-sm text-muted-foreground break-all">{url}</p>
               </div>
               <div className="min-w-0">
                 <pre className={PRE_WRAP}>{referenceAnswer}</pre>
               </div>
             </>
+          ) : (
+            <WholeAnswerRow files={files} referenceAnswer={referenceAnswer} />
           )}
         </div>
       </section>
@@ -232,43 +230,78 @@ function StackedReferenceAnswer({
   );
 }
 
-function SubmissionFiles({ files }: { files: CodeFile[] }) {
+/** Keeps a label row as tall as the other side's label, so both code blocks start level. */
+function LabelSpacer() {
+  return <div aria-hidden="true" className="mb-1 min-h-5" />;
+}
+
+/**
+ * Two cells for labels, then two for code, in one subgrid row: the label cells share a row height,
+ * so a wrapped long filename on one side does not push only that side's code down.
+ */
+const ROW_CLASS = "col-span-2 grid grid-cols-subgrid gap-y-0";
+
+function WholeAnswerRow({
+  files,
+  referenceAnswer,
+}: {
+  files: CodeFile[];
+  referenceAnswer: string;
+}) {
   // A lone unnamed file has no label in SubmissionCodeBlock either.
   const showLabels = !(files.length === 1 && !files[0].filename);
   return (
-    <div className="space-y-3">
-      {files.map((file, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: read-only list, filename may repeat
-        <div key={`${index}-${file.filename}`} className="min-w-0">
-          {showLabels && <SubmissionFileLabel file={file} index={index} />}
-          <pre className={PRE_WRAP}>{file.content}</pre>
-        </div>
-      ))}
+    <div className={ROW_CLASS}>
+      <div className="min-w-0">
+        {showLabels && files[0] && <SubmissionFileLabel file={files[0]} index={0} />}
+      </div>
+      <div className="min-w-0">{showLabels && <LabelSpacer />}</div>
+      <div className="min-w-0 space-y-3">
+        {files.map((file, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: read-only list, filename may repeat
+          <div key={`${index}-${file.filename}`} className="min-w-0">
+            {showLabels && index > 0 && <SubmissionFileLabel file={file} index={index} />}
+            <pre className={PRE_WRAP}>{file.content}</pre>
+          </div>
+        ))}
+      </div>
+      <div className="min-w-0">
+        <pre className={PRE_WRAP}>{referenceAnswer}</pre>
+      </div>
     </div>
   );
 }
 
 function ComparisonRows({ rows }: { rows: ComparisonRow[] }) {
-  return rows.map((row, rowIndex) => (
-    // Each row is one grid row, so a file and its answer start at the same height.
-    // biome-ignore lint/suspicious/noArrayIndexKey: rows are derived once from fixed props
-    <div key={rowIndex} className="col-span-2 grid grid-cols-subgrid">
-      <div className="min-w-0">
-        {row.submission && row.submissionIndex !== null && (
-          <>
-            <SubmissionFileLabel file={row.submission} index={row.submissionIndex} />
-            <pre className={PRE_WRAP}>{row.submission.content}</pre>
-          </>
-        )}
+  return rows.map((row, rowIndex) => {
+    const submission = row.submission && row.submissionIndex !== null ? row.submission : null;
+    const referenceName = row.reference?.filename ?? null;
+    const hasLabel = Boolean(submission) || Boolean(referenceName);
+    return (
+      // Each file pair is one grid row, so a file and its answer start at the same height.
+      // biome-ignore lint/suspicious/noArrayIndexKey: rows are derived once from fixed props
+      <div key={rowIndex} className={ROW_CLASS}>
+        <div className="min-w-0">
+          {submission && row.submissionIndex !== null ? (
+            <SubmissionFileLabel file={submission} index={row.submissionIndex} />
+          ) : (
+            hasLabel && <LabelSpacer />
+          )}
+        </div>
+        <div className="min-w-0">
+          {referenceName ? (
+            <ReferenceLabel filename={referenceName} />
+          ) : (
+            hasLabel && <LabelSpacer />
+          )}
+        </div>
+        <div className="min-w-0">
+          {submission && <pre className={PRE_WRAP}>{submission.content}</pre>}
+        </div>
+        <div className="min-w-0">
+          {row.reference?.content && <pre className={PRE_WRAP}>{row.reference.content}</pre>}
+        </div>
       </div>
-      <div className="min-w-0">
-        {row.reference && (
-          <>
-            {row.reference.filename && <ReferenceLabel filename={row.reference.filename} />}
-            {row.reference.content && <pre className={PRE_WRAP}>{row.reference.content}</pre>}
-          </>
-        )}
-      </div>
-    </div>
-  ));
+    );
+  });
 }
