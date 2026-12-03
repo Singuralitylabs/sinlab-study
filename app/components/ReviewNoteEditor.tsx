@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-async function putReviewNote(body: {
+export async function putReviewNote(body: {
   contentId: number;
   requirementKey: string | null;
   memo?: string | null;

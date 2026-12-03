@@ -7,12 +7,13 @@ import {
   orderContentsAcrossThemes,
 } from "@/app/lib/published-theme-tree";
 import {
-  countUnovercomeReviewItems,
   type DerivedReviewItem,
   deriveReviewListWithRequirementNames,
   filterReviewItemsToVisibleContents,
   findOrphanRequirementNotes,
+  isReviewItemUnderstood,
   type ReviewListSourceReview,
+  reviewNoteKey,
   sortReviewItemsByLearningOrder,
 } from "@/app/lib/review-list";
 import type { ScoreKind } from "@/app/types";
@@ -41,7 +42,11 @@ export type ReviewListItemView = DerivedReviewItem & {
   href: string;
   memo: string | null;
   understoodAt: string | null;
+  /** 「理解した」 is set and not older than the latest flag (see isReviewItemUnderstood). */
+  understood: boolean;
 };
+
+export type ReviewListThemeOption = { themeId: number; themeName: string };
 
 export type FreeMemoView = {
   contentId: number;
@@ -220,12 +225,29 @@ export const fetchReviewListContentOrder = cache(
   }
 );
 
+/** Visible themes in learning order, for the review list's theme filter. */
+export function listThemesInOrder(
+  metas: ReadonlyMap<number, ReviewListContentMeta>
+): ReviewListThemeOption[] {
+  const themes: ReviewListThemeOption[] = [];
+  const seen = new Set<number>();
+  // Map iteration follows insertion order, which fetchReviewListContentOrder() fills in learning
+  // order.
+  for (const meta of metas.values()) {
+    if (seen.has(meta.themeId)) continue;
+    seen.add(meta.themeId);
+    themes.push({ themeId: meta.themeId, themeName: meta.themeName });
+  }
+  return themes;
+}
+
 export async function buildReviewListForUser(userId: number): Promise<{
+  /** Not overcome, in learning order; `understood` splits 要復習 / 復習済み. */
   unovercome: ReviewListItemView[];
   overcome: ReviewListItemView[];
   orphanMemos: OrphanMemoView[];
   freeMemos: FreeMemoView[];
-  unovercomeCount: number;
+  themes: ReviewListThemeOption[];
   error: PostgrestError | null;
 }> {
   const [reviewsResult, notesResult, contentResult] = await Promise.all([
@@ -240,7 +262,7 @@ export async function buildReviewListForUser(userId: number): Promise<{
       overcome: [],
       orphanMemos: [],
       freeMemos: [],
-      unovercomeCount: 0,
+      themes: [],
       error: reviewsResult.error ?? notesResult.error ?? contentResult.error,
     };
   }
@@ -252,7 +274,8 @@ export async function buildReviewListForUser(userId: number): Promise<{
 
   const noteByKey = new Map<string, ReviewNoteRow>();
   for (const note of notesResult.data) {
-    noteByKey.set(`${note.content_id}:${note.requirement_key ?? ""}`, note);
+    if (note.requirement_key === null) continue;
+    noteByKey.set(reviewNoteKey(note.content_id, note.requirement_key), note);
   }
 
   const visibleIds = new Set(contentResult.metas.keys());
@@ -260,7 +283,8 @@ export async function buildReviewListForUser(userId: number): Promise<{
 
   const toView = (item: DerivedReviewItem): ReviewListItemView => {
     const meta = contentResult.metas.get(item.contentId) as ReviewListContentMeta;
-    const note = noteByKey.get(`${item.contentId}:${item.requirementKey}`);
+    const note = noteByKey.get(reviewNoteKey(item.contentId, item.requirementKey));
+    const understoodAt = note?.understood_at ?? null;
     return {
       ...item,
       contentTitle: meta.title,
@@ -268,7 +292,8 @@ export async function buildReviewListForUser(userId: number): Promise<{
       themeName: meta.themeName,
       href: meta.href,
       memo: note?.memo ?? null,
-      understoodAt: note?.understood_at ?? null,
+      understoodAt,
+      understood: isReviewItemUnderstood(item, understoodAt),
     };
   };
 
@@ -326,7 +351,7 @@ export async function buildReviewListForUser(userId: number): Promise<{
     overcome,
     orphanMemos,
     freeMemos,
-    unovercomeCount: countUnovercomeReviewItems(views),
+    themes: listThemesInOrder(contentResult.metas),
     error: null,
   };
 }

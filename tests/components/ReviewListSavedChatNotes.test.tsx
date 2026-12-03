@@ -83,7 +83,7 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     expect(container.textContent).toContain("シンラビに聞いたこと（1）");
 
     await act(async () => {
-      buttonByText("未克服")?.click();
+      buttonByText("AIレビューの指摘")?.click();
     });
     await act(async () => {
       buttonByText("シンラビに聞いたこと")?.click();

@@ -1,0 +1,151 @@
+/**
+ * @vitest-environment happy-dom
+ */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children }: { href: string; children: React.ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+import { ReviewListClient } from "@/app/(authenticated)/review-list/ReviewListClient";
+import type { ReviewListItemView } from "@/app/services/api/review-list-server";
+
+const item = (
+  contentId: number,
+  themeId: number,
+  overrides: Partial<ReviewListItemView> = {}
+): ReviewListItemView => ({
+  contentId,
+  requirementKey: `r${contentId}`,
+  reviewId: null,
+  requirementName: `要件${contentId}`,
+  comment: `コメント${contentId}`,
+  status: "unmet",
+  overcome: false,
+  scoreKind: "rubric",
+  flaggedAt: "2026-01-01T00:00:00Z",
+  contentTitle: `演習${contentId}`,
+  themeId,
+  themeName: `テーマ${themeId}`,
+  href: `/learn/${themeId}/1/${contentId}`,
+  memo: null,
+  understoodAt: null,
+  understood: false,
+  ...overrides,
+});
+
+describe("復習リストの画面", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  const buttonByText = (text: string) =>
+    [...container.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+
+  const render = async (props: Partial<Parameters<typeof ReviewListClient>[0]> = {}) => {
+    await act(async () => {
+      root.render(
+        <ReviewListClient
+          unovercome={[item(1, 1), item(2, 2, { understood: true, understoodAt: "2026-01-02Z" })]}
+          overcome={[item(3, 1, { overcome: true })]}
+          orphanMemos={[]}
+          freeMemos={[
+            {
+              contentId: 4,
+              contentTitle: "記事4",
+              themeId: 1,
+              themeName: "テーマ1",
+              href: "/learn/1/1/4",
+              memo: "自分で書いたメモ",
+            },
+          ]}
+          savedChatNotes={null}
+          themes={[
+            { themeId: 1, themeName: "テーマ1" },
+            { themeId: 2, themeName: "テーマ2" },
+            { themeId: 9, themeName: "記録のないテーマ" },
+          ]}
+          {...props}
+        />
+      );
+    });
+  };
+
+  it("要復習・復習済み・克服済みを切り替え、件数は要復習だけを数える", async () => {
+    await render();
+    expect(container.textContent).toContain("AIレビューの指摘（1）");
+    expect(container.textContent).toContain("要件1");
+    expect(container.textContent).not.toContain("要件2");
+
+    await act(async () => buttonByText("復習済み")?.click());
+    expect(container.textContent).toContain("要件2");
+    expect(container.textContent).toContain("要復習に戻す");
+
+    await act(async () => buttonByText("克服済み")?.click());
+    expect(container.textContent).toContain("要件3");
+  });
+
+  it("「理解した」で復習済みに移り、件数が減る", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 }))
+    );
+    await render();
+    await act(async () => buttonByText("理解した")?.click());
+    expect(container.textContent).toContain("AIレビューの指摘（0）");
+    expect(container.textContent).toContain("要復習の指摘はありません");
+    await act(async () => buttonByText("復習済み")?.click());
+    expect(container.textContent).toContain("要件1");
+  });
+
+  it("保存に失敗したら移さずにエラーを出す", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "失敗" }), { status: 500 }))
+    );
+    await render();
+    await act(async () => buttonByText("理解した")?.click());
+    expect(container.textContent).toContain("AIレビューの指摘（1）");
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("失敗");
+  });
+
+  it("キーワードとテーマで絞り込める。記録のないテーマは選択肢に出ない", async () => {
+    await render();
+    const options = [...container.querySelectorAll("option")].map((o) => o.textContent);
+    expect(options).toEqual(["すべてのテーマ", "テーマ1", "テーマ2"]);
+
+    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, "存在しない言葉");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("条件に合う記録はありません");
+  });
+
+  it("自分のメモタブに学習メモが並び、指定したタブで開ける", async () => {
+    await render({ initialTab: "memo" });
+    expect(container.textContent).toContain("自分で書いたメモ");
+    expect(container.textContent).toContain("自分のメモ（1）");
+  });
+
+  it("シンラビのタブが無いときに chat を指定されたら、AIレビューの指摘を開く", async () => {
+    await render({ initialTab: "chat" });
+    expect(container.textContent).toContain("要件1");
+  });
+});

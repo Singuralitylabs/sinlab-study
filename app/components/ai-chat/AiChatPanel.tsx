@@ -2,6 +2,7 @@
 
 import { Bookmark, BookmarkCheck, RotateCcw, Send, X } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { UpgradeCtaLink } from "@/app/components/UpgradeCtaLink";
@@ -312,6 +313,18 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
                                   ? "保存中…"
                                   : "復習リストに残す"}
                             </Button>
+                          )}
+                          {canSave && saveState === "saved" && (
+                            <p className="mt-1 px-2 text-xs text-muted-foreground">
+                              復習リストの
+                              <Link
+                                href="/review-list?tab=chat"
+                                className="text-primary underline-offset-2 hover:underline"
+                              >
+                                「シンラビに聞いたこと」
+                              </Link>
+                              に入ったよ
+                            </p>
                           )}
                         </>
                       )}

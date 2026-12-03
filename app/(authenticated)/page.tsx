@@ -11,7 +11,7 @@ import { USER_STATUS } from "@/app/constants/user";
 import { isCertificateEligible } from "@/app/lib/certificate";
 import { resolveContinueLearning } from "@/app/lib/continue-learning";
 import { formatDate } from "@/app/lib/format-date";
-import { countVisibleUnovercome } from "@/app/lib/review-list";
+import { buildUnderstoodAtByKey, countVisibleToReview } from "@/app/lib/review-list";
 import { splitThemesByActivity } from "@/app/lib/theme-progress";
 import { shouldShowTrialNextStep } from "@/app/lib/trial-upgrade";
 import { isWebPushConfigured, webPushPublicKey } from "@/app/lib/web-push-config";
@@ -23,7 +23,10 @@ import {
   fetchGettingStartedProgress,
   fetchOnboardingStatus,
 } from "@/app/services/api/onboarding-server";
-import { fetchReviewListSourceReviews } from "@/app/services/api/review-list-server";
+import {
+  fetchReviewListSourceReviews,
+  fetchReviewNotes,
+} from "@/app/services/api/review-list-server";
 import { fetchUpgradePriceLabel } from "@/app/services/api/upgrade-price-server";
 import { fetchUserDisplayName } from "@/app/services/api/user-profile-server";
 import { checkInstructorPermissions, isLearnerRole } from "@/app/services/auth/permissions";
@@ -72,6 +75,7 @@ export default async function HomePage() {
     announcementsResult,
     recentCertificate,
     reviewsResult,
+    reviewNotesResult,
     displayNameResult,
   ] = await Promise.all([
     fetchHomeLearningData(userId),
@@ -84,12 +88,18 @@ export default async function HomePage() {
     showReviewList
       ? fetchReviewListSourceReviews(userId)
       : Promise.resolve({ data: [], error: null }),
+    showReviewList ? fetchReviewNotes(userId) : Promise.resolve({ data: [], error: null }),
     fetchUserDisplayName(userId),
   ]);
   const visibleContentIds = new Set(homeLearning?.orderedContents.map((c) => c.id) ?? []);
+  // A notes read failure only loses 「理解した」, so count every open item rather than hide the line.
   const unovercomeReviewCount =
     showReviewList && !reviewsResult.error
-      ? countVisibleUnovercome(reviewsResult.data, visibleContentIds)
+      ? countVisibleToReview(
+          reviewsResult.data,
+          visibleContentIds,
+          buildUnderstoodAtByKey(reviewNotesResult.data)
+        )
       : 0;
   const unreadAnnouncements = (announcementsResult.data ?? [])
     .filter((announcement) => !announcement.isRead)

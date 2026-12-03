@@ -25,6 +25,11 @@ export type DerivedReviewItem = {
   status: Extract<RequirementStatus, "partial" | "unmet">;
   overcome: boolean;
   scoreKind: "rubric" | "estimated";
+  /**
+   * reviewedAt of the review that last set this item partial / unmet. A 「理解した」 older than this
+   * no longer counts: the learner was flagged again after saying they understood.
+   */
+  flaggedAt: string;
 };
 
 type ItemIdentity = string;
@@ -100,6 +105,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           status: requirement.status,
           overcome: false,
           scoreKind,
+          flaggedAt: review.reviewedAt,
         });
         continue;
       }
@@ -175,6 +181,58 @@ export function countUnovercomeReviewItems(items: readonly DerivedReviewItem[]):
   return items.reduce((sum, item) => sum + (item.overcome ? 0 : 1), 0);
 }
 
+/** Map key for review_notes lookups: `${contentId}:${requirementKey}`. */
+export function reviewNoteKey(contentId: number, requirementKey: string): string {
+  return `${contentId}:${requirementKey}`;
+}
+
+/** review_notes rows with a requirement key and understood_at, keyed by reviewNoteKey(). */
+export function buildUnderstoodAtByKey(
+  notes: readonly {
+    content_id: number;
+    requirement_key: string | null;
+    understood_at: string | null;
+  }[]
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const note of notes) {
+    if (note.requirement_key === null || note.understood_at === null) continue;
+    map.set(reviewNoteKey(note.content_id, note.requirement_key), note.understood_at);
+  }
+  return map;
+}
+
+/**
+ * 「理解した」 is effective only if it is not older than the latest flag. Timestamps are compared
+ * as instants: review_json times and timestamptz strings use different offset formats.
+ */
+export function isReviewItemUnderstood(
+  item: Pick<DerivedReviewItem, "flaggedAt">,
+  understoodAt: string | null | undefined
+): boolean {
+  if (!understoodAt) return false;
+  const understood = Date.parse(understoodAt);
+  const flagged = Date.parse(item.flaggedAt);
+  if (Number.isNaN(understood)) return false;
+  if (Number.isNaN(flagged)) return true;
+  return understood >= flagged;
+}
+
+/**
+ * Items still to review: not overcome and not (effectively) understood. The single count used by
+ * the list tab, the home line and the weekly digest so the three never disagree.
+ */
+export function countToReviewItems(
+  items: readonly DerivedReviewItem[],
+  understoodAtByKey: ReadonlyMap<string, string>
+): number {
+  return items.reduce((sum, item) => {
+    if (item.overcome) return sum;
+    const understoodAt = understoodAtByKey.get(reviewNoteKey(item.contentId, item.requirementKey));
+    return sum + (isReviewItemUnderstood(item, understoodAt) ? 0 : 1);
+  }, 0);
+}
+
 /**
  * Drop items whose content is not in the published/visible set (same filter as the review-list
  * page). Counts that skip this diverge from the list when content is unpublished or deleted.
@@ -187,15 +245,17 @@ export function filterReviewItemsToVisibleContents<T extends { contentId: number
 }
 
 /**
- * Home / badge count from already-fetched reviews + visible content IDs (same filter as the list).
- * Keeps derive → filter → count in one place so page.tsx does not re-inline the pipeline.
+ * Home / digest count from already-fetched reviews + notes + visible content IDs (same filter as
+ * the list). Keeps derive → filter → count in one place so callers do not re-inline the pipeline.
  */
-export function countVisibleUnovercome(
+export function countVisibleToReview(
   reviews: readonly ReviewListSourceReview[],
-  visibleContentIds: ReadonlySet<number>
+  visibleContentIds: ReadonlySet<number>,
+  understoodAtByKey: ReadonlyMap<string, string>
 ): number {
-  return countUnovercomeReviewItems(
-    filterReviewItemsToVisibleContents(deriveReviewListItems(reviews), visibleContentIds)
+  return countToReviewItems(
+    filterReviewItemsToVisibleContents(deriveReviewListItems(reviews), visibleContentIds),
+    understoodAtByKey
   );
 }
 
