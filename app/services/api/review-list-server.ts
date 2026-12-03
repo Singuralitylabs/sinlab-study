@@ -1,6 +1,13 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
-import { buildSavedChatNoteViews, type SavedChatNoteView } from "@/app/lib/ai-chat-saved-notes";
+import { buildReviewItemQuestion } from "@/app/lib/ai-chat-client";
+import {
+  buildSavedChatNoteViews,
+  parseSavedChatFollowUps,
+  type SavedChatNoteView,
+  type SavedChatTurn,
+  savedChatNoteTurns,
+} from "@/app/lib/ai-chat-saved-notes";
 import {
   buildLearnerNoteTargets,
   buildLearnerNoteViews,
@@ -15,6 +22,7 @@ import {
 } from "@/app/lib/published-theme-tree";
 import {
   type DerivedReviewItem,
+  deriveReviewListItems,
   deriveReviewListWithRequirementNames,
   filterReviewItemsToVisibleContents,
   findOrphanRequirementNotes,
@@ -72,7 +80,11 @@ export type OrphanMemoView = {
  * Completed AI reviews for the learner (session client + RLS). Used only to derive the review
  * list in memory — never copied into review_notes.
  */
-export async function fetchReviewListSourceReviews(userId: number): Promise<{
+export async function fetchReviewListSourceReviews(
+  userId: number,
+  /** Limits to one content (「シンラビに聞く」 on its page); omitted = every content. */
+  contentId?: number
+): Promise<{
   data: ReviewListSourceReview[];
   error: PostgrestError | null;
 }> {
@@ -81,13 +93,17 @@ export async function fetchReviewListSourceReviews(userId: number): Promise<{
   const reviews: ReviewListSourceReview[] = [];
 
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
+    let query = supabase
       .from("submissions")
       .select(
         "id, content_id, ai_review:ai_reviews!inner(id, status, score_kind, review_json, reviewed_at, created_at)"
       )
       .eq("user_id", userId)
-      .eq("ai_review.status", "completed")
+      .eq("ai_review.status", "completed");
+    if (contentId !== undefined) {
+      query = query.eq("content_id", contentId);
+    }
+    const { data, error } = await query
       .order("id", { ascending: true })
       .range(offset, offset + pageSize - 1);
 
@@ -334,16 +350,66 @@ export async function buildReviewListForUser(userId: number): Promise<{
  * The learner's saved シンラビ answers (#569), session client + RLS (own rows only). Shown in their
  * own tab and never counted with the unovercome items (home line, weekly digest).
  */
+/**
+ * The question 「シンラビに聞く」 prefills for one review-list item on its content page, built from
+ * the learner's own reviews of that content (the same derivation as the list). Null when the item
+ * is gone or already overcome, so a stale link just opens the page.
+ */
+export async function buildReviewItemQuestionForContent(
+  userId: number,
+  contentId: number,
+  requirementKey: string
+): Promise<string | null> {
+  const { data, error } = await fetchReviewListSourceReviews(userId, contentId);
+  if (error) {
+    return null;
+  }
+  const item = deriveReviewListItems(data).find(
+    (candidate) => candidate.requirementKey === requirementKey && !candidate.overcome
+  );
+  return item ? buildReviewItemQuestion(item) : null;
+}
+
+const SAVED_CHAT_NOTE_COLUMNS = "id, content_id, question, answer, follow_ups, memo, created_at";
+
+/**
+ * The turns of one saved note for 「続けて聞く」 on its content page. Session client + RLS, and the
+ * content must match the page, so a crafted id cannot pull another content's conversation in.
+ */
+export async function fetchSavedChatTurnsForContent(
+  userId: number,
+  contentId: number,
+  noteId: number
+): Promise<SavedChatTurn[] | null> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("ai_chat_saved_notes")
+    .select("question, answer, follow_ups")
+    .eq("id", noteId)
+    .eq("user_id", userId)
+    .eq("content_id", contentId)
+    .maybeSingle();
+  if (error) {
+    console.error("続けて聞く用の保存した会話の取得エラー:", error.message);
+    return null;
+  }
+  if (!data) {
+    return null;
+  }
+  return savedChatNoteTurns({
+    question: data.question,
+    answer: data.answer,
+    followUps: parseSavedChatFollowUps(data.follow_ups),
+  });
+}
+
 export async function buildSavedChatNotesForUser(userId: number): Promise<{
   notes: SavedChatNoteView[];
   error: PostgrestError | null;
 }> {
   const supabase = await createServerSupabaseClient();
   const [{ data, error }, contentResult] = await Promise.all([
-    supabase
-      .from("ai_chat_saved_notes")
-      .select("id, content_id, question, answer, created_at")
-      .eq("user_id", userId),
+    supabase.from("ai_chat_saved_notes").select(SAVED_CHAT_NOTE_COLUMNS).eq("user_id", userId),
     fetchReviewListContentOrder(),
   ]);
   if (error || contentResult.error) {

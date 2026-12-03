@@ -345,6 +345,10 @@ RLS は有効化しポリシーは作らない（`push_subscriptions` と同じ�
 
 受講生が「復習リストに残す」を押したシンラビの回答と、その直前の質問。`user_id`（`ON DELETE CASCADE`）、`content_id`（`ON DELETE CASCADE`）、`question`（1〜500文字。CHECK）、`answer`（1〜2,000文字。CHECK）、`created_at`。1人あたりの件数の上限（300件）はアプリが確かめる。
 
+- `follow_ups`（JSONB。NULL 可。#607）: 「この会話をまとめて残す」で保存したときの2往復目以降（`[{ question, answer }]`、古い順）。1往復目は `question` / `answer` に入れるので、既存の読み手と CHECK はそのまま効く。1件だけ残したときは NULL。会話は最大 10 往復（`AI_CHAT_SAVED_CONVERSATION_MAX_TURNS`。長い会話は最後の 10 往復）で、CHECK は配列・1〜9 件・JSON 全体 100,000 バイトまで。各往復の形と文字数（質問 500・回答 2,000）は API が確かめる。読むときは形の合わない要素を飛ばす（`parseSavedChatFollowUps()`）
+- `memo`（NULL 可。500 文字まで。CHECK。#607）: 受講生がその回答に付けたメモ。空は NULL
+- 作成後に変えられるのは `memo` だけ（`authenticated` の UPDATE は列単位で GRANT）。定義は `20261203100000_add_ai_chat_saved_note_memo_and_follow_ups.sql`
+
 ### 3.31 learner_notes（自分のメモ）
 
 受講生が復習リスト・コンテンツ詳細の「復習リストに追加」で残すメモ（#607。[機能設計書](./specification.md)15章）。1人が何件でも持てる（上限 300 件はアプリが確かめる。`LEARNER_NOTES_MAX_PER_USER`）。
@@ -564,9 +568,10 @@ INSERT / DELETE のポリシーは定義しない（行はマイグレーショ�
 | `ai_chat_settings` | SELECT | 認証済み全員 | `true`（機微な値ではない） |
 | `ai_chat_settings` | UPDATE | admin | `(select get_user_role()) = 'admin'`（USING / WITH CHECK とも） |
 | `ai_chat_saved_notes` | SELECT / DELETE | 本人のみ | `user_id = (select get_user_id())` |
+| `ai_chat_saved_notes` | UPDATE | 本人のみ | `user_id = (select get_user_id())`（USING / WITH CHECK。列は `memo` だけ GRANT） |
 | `ai_chat_saved_notes` | INSERT | 本人のみ | `user_id = (select get_user_id()) AND EXISTS (SELECT 1 FROM learning_contents lc WHERE lc.id = content_id)`（可視性は `learning_contents` の SELECT RLS に委ねる。お試しはお試し公開のコンテンツだけ） |
 
-`ai_chat_usage` の INSERT / UPDATE / DELETE は `authenticated` から REVOKE し、書き込みは `claim_ai_chat()`（service_role のみ EXECUTE。ユーザー単位の advisory lock の中で、回答待ちの `pending` 行があれば `busy`、無ければ数えて INSERT）と API の service_role だけにする。`ai_chat_settings` の INSERT / DELETE と `ai_chat_saved_notes` の UPDATE も REVOKE する。**admin / maintainer も他人の保存した回答は読めない**。定義は `20261117090000_add_ai_chat.sql`。
+`ai_chat_usage` の INSERT / UPDATE / DELETE は `authenticated` から REVOKE し、書き込みは `claim_ai_chat()`（service_role のみ EXECUTE。ユーザー単位の advisory lock の中で、回答待ちの `pending` 行があれば `busy`、無ければ数えて INSERT）と API の service_role だけにする。`ai_chat_settings` の INSERT / DELETE も REVOKE する。`ai_chat_saved_notes` の UPDATE は REVOKE したうえで `memo` 列だけを GRANT する（#607）。**admin / maintainer も他人の保存した回答は読めない**。定義は `20261117090000_add_ai_chat.sql`。
 
 ### 6.23 learner_notes
 

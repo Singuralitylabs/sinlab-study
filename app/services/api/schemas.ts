@@ -6,6 +6,8 @@ import {
   AI_CHAT_HISTORY_MAX_MESSAGES,
   AI_CHAT_LIMIT_BOUNDS,
   AI_CHAT_MESSAGE_MAX_LENGTH,
+  AI_CHAT_SAVED_CONVERSATION_MAX_TURNS,
+  AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH,
   type AIChatLimits,
 } from "@/app/constants/ai-chat";
 import {
@@ -363,10 +365,30 @@ export const AiChatRequestSchema = z.object({
     .default([]),
 });
 
+/** A whole conversation keeps its first turn in question / answer and the rest in followUps. */
 export const AiChatSavedNoteCreateSchema = z.object({
   contentId: ContentIdSchema,
   question: AiChatQuestionSchema,
   answer: AiChatAnswerSchema,
+  followUps: z
+    .array(z.object({ question: AiChatQuestionSchema, answer: AiChatAnswerSchema }), {
+      message: "followUps は配列で指定してください",
+    })
+    .max(AI_CHAT_SAVED_CONVERSATION_MAX_TURNS - 1, {
+      message: `残せる会話は${AI_CHAT_SAVED_CONVERSATION_MAX_TURNS}往復までです`,
+    })
+    .optional(),
+});
+
+/** PATCH /api/ai-chat/saved-notes. A blank memo clears it (stored as NULL). */
+export const AiChatSavedNoteMemoSchema = z.object({
+  id: PositiveIntSchema,
+  memo: z
+    .string({ message: "メモは文字列で指定してください" })
+    .trim()
+    .max(AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH, {
+      message: `メモは${AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH}文字以内で入力してください`,
+    }),
 });
 
 export const AiChatSavedNoteDeleteSchema = z.object({

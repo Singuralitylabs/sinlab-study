@@ -13,7 +13,9 @@ export type Database = {
           answer: string;
           content_id: number;
           created_at: string;
+          follow_ups: Json | null;
           id: number;
+          memo: string | null;
           question: string;
           user_id: number;
         };
@@ -21,7 +23,9 @@ export type Database = {
           answer: string;
           content_id: number;
           created_at?: string;
+          follow_ups?: Json | null;
           id?: number;
+          memo?: string | null;
           question: string;
           user_id: number;
         };
@@ -29,7 +33,9 @@ export type Database = {
           answer?: string;
           content_id?: number;
           created_at?: string;
+          follow_ups?: Json | null;
           id?: number;
+          memo?: string | null;
           question?: string;
           user_id?: number;
         };

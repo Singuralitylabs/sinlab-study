@@ -8,13 +8,17 @@ import { isContentVisible } from "@/app/services/api/learning-server";
 import {
   AiChatSavedNoteCreateSchema,
   AiChatSavedNoteDeleteSchema,
+  AiChatSavedNoteMemoSchema,
   validateRequest,
 } from "@/app/services/api/schemas";
 import { createServerSupabaseClient } from "@/app/services/api/supabase-server";
 import { requireLearnerApi } from "@/app/services/auth/admin-guard";
 
+const SAVED_NOTE_COLUMNS = "id, content_id, question, answer, follow_ups, memo, created_at";
+
 /**
- * Saves one answer and its question to the review list. No Gemini call, so it does not use up the
+ * Saves one answer and its question (or a whole conversation: the first turn plus followUps) to
+ * the review list. No Gemini call, so it does not use up the
  * chat allowance. Normal client: RLS pins user_id to the caller and the content to a visible one.
  */
 export async function POST(request: Request) {
@@ -26,7 +30,7 @@ export async function POST(request: Request) {
     if (!validation.success) {
       return validation.response;
     }
-    const { contentId, question, answer } = validation.data;
+    const { contentId, question, answer, followUps } = validation.data;
 
     const guard = await requireLearnerApi();
     if (guard.response) {
@@ -60,8 +64,14 @@ export async function POST(request: Request) {
 
     const { data, error } = await supabase
       .from("ai_chat_saved_notes")
-      .insert({ user_id: userId, content_id: contentId, question, answer })
-      .select("id, content_id, question, answer, created_at")
+      .insert({
+        user_id: userId,
+        content_id: contentId,
+        question,
+        answer,
+        follow_ups: followUps && followUps.length > 0 ? followUps : null,
+      })
+      .select(SAVED_NOTE_COLUMNS)
       .single();
     if (error) {
       console.error("シンラビに聞いたことの保存エラー:", error.message);
@@ -70,6 +80,46 @@ export async function POST(request: Request) {
     return NextResponse.json({ note: data });
   } catch (error) {
     console.error("シンラビに聞いたこと保存APIエラー:", error);
+    return NextResponse.json({ error: "内部エラーが発生しました" }, { status: 500 });
+  }
+}
+
+/**
+ * Sets or clears the learner's memo on one of their saved answers. Allowed while the feature is off:
+ * it only edits the learner's own record. Only memo is granted for UPDATE, so nothing else changes.
+ */
+export async function PATCH(request: Request) {
+  try {
+    const validation = await validateRequest(request, AiChatSavedNoteMemoSchema);
+    if (!validation.success) {
+      return validation.response;
+    }
+    const { id, memo } = validation.data;
+
+    const guard = await requireLearnerApi();
+    if (guard.response) {
+      return guard.response;
+    }
+    const { userId } = guard.auth;
+
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from("ai_chat_saved_notes")
+      .update({ memo: memo === "" ? null : memo })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .select(SAVED_NOTE_COLUMNS);
+    if (error) {
+      console.error("シンラビに聞いたことのメモ保存エラー:", error.message);
+      return NextResponse.json({ error: "保存に失敗しました" }, { status: 500 });
+    }
+    const note = data?.[0];
+    if (!note) {
+      return NextResponse.json({ error: "対象が見つかりません" }, { status: 404 });
+    }
+    return NextResponse.json({ note });
+  } catch (error) {
+    console.error("シンラビに聞いたことメモAPIエラー:", error);
     return NextResponse.json({ error: "内部エラーが発生しました" }, { status: 500 });
   }
 }
