@@ -316,9 +316,7 @@ describe("buildUserPrompt", () => {
       ],
     });
 
-    expect(prompt).toContain(
-      `1 | ${"b".repeat(GEMINI_MAX_CODE_LENGTH)}\n2 | \n3 | ... (5文字省略)`
-    );
+    expect(prompt).toContain(`1 | ${"b".repeat(GEMINI_MAX_CODE_LENGTH)}\n\n... (5文字省略)`);
     expect(prompt).not.toContain(long);
     expect(prompt).toContain("### main.js (javascript)\n```\n1 | const a = 1;\n```");
   });
@@ -702,6 +700,42 @@ describe("generateReview", () => {
     expect(schema.properties.annotations.items.properties.file.enum).toEqual(["a.js", "ファイル2"]);
     expect(schema.properties.requirements.items.properties.hint).toBeDefined();
     expect(schema.properties.requirements.items.required).not.toContain("hint");
+  });
+
+  it("長いファイルは、送った行のうち途中で切れた行より後への指摘を捨てる", async () => {
+    const line = "x".repeat(99);
+    const lineCount = Math.ceil(GEMINI_MAX_CODE_LENGTH / 100) + 5;
+    const content = Array.from({ length: lineCount }, () => line).join("\n");
+    const lastFull = Math.floor(GEMINI_MAX_CODE_LENGTH / 100);
+    generateContentMock.mockResolvedValue({
+      text: rubricResponse({
+        annotations: [
+          { file: "ファイル1", start_line: lastFull, end_line: lastFull, comment: "残る" },
+          {
+            file: "ファイル1",
+            start_line: lastFull + 1,
+            end_line: lastFull + 1,
+            comment: "途中の行",
+          },
+          {
+            file: "ファイル1",
+            start_line: lineCount,
+            end_line: lineCount,
+            comment: "見ていない行",
+          },
+        ],
+      }),
+    });
+
+    const result = await generateReview({
+      ...baseParams,
+      submission: { type: "code", files: [{ filename: "", language: "", content }] },
+    });
+
+    expect(result.reviewJson.annotations?.map((item) => item.comment)).toEqual(["残る"]);
+    expect(generateContentMock.mock.calls[0][0].contents).toMatch(
+      /\n\n\.\.\. \(\d+文字省略\)\n```/
+    );
   });
 
   it("codeExamples: false はプロンプトに方針を入れる", async () => {

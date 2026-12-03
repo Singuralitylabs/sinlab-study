@@ -143,10 +143,33 @@ export function resolveGeminiApiKey(userStatus: UserStatusType | null): string |
 
 // Applied per file in the multi-file branch too: codeFiles has no length limit at the API, and a
 // long README or data file would otherwise go into the prompt whole.
-function truncateCode(content: string): string {
-  return content.length > GEMINI_MAX_CODE_LENGTH
-    ? `${content.substring(0, GEMINI_MAX_CODE_LENGTH)}\n\n... (${content.length - GEMINI_MAX_CODE_LENGTH}文字省略)`
-    : content;
+function truncateCode(content: string, numbered = false): string {
+  if (content.length <= GEMINI_MAX_CODE_LENGTH) {
+    return numbered ? numberLines(content) : content;
+  }
+  const kept = content.substring(0, GEMINI_MAX_CODE_LENGTH);
+  // The omission marker stays unnumbered so the model can't point an annotation at it.
+  return `${numbered ? numberLines(kept) : kept}\n\n... (${content.length - GEMINI_MAX_CODE_LENGTH}文字省略)`;
+}
+
+/**
+ * Last line an annotation may point at: the lines the model actually saw. When the file was cut,
+ * the cut line is only half sent, so it is excluded unless it is the only line.
+ */
+function reviewedLineCount(content: string): number {
+  if (content.length <= GEMINI_MAX_CODE_LENGTH) {
+    return splitCodeLines(content).length;
+  }
+  const sentLines = splitCodeLines(content.substring(0, GEMINI_MAX_CODE_LENGTH)).length;
+  return Math.max(1, sentLines - 1);
+}
+
+/** The submission as far as annotations may reach; used to bound them, never for display. */
+function reviewedFiles(files: readonly CodeFile[]): CodeFile[] {
+  return files.map((file) => ({
+    ...file,
+    content: splitCodeLines(file.content).slice(0, reviewedLineCount(file.content)).join("\n"),
+  }));
 }
 
 /**
@@ -165,10 +188,7 @@ function numberLines(content: string): string {
  * `reviewFileLabel()` gives it, since annotations name the file.
  */
 function buildCodeSection(files: CodeFile[], numbered = false): string {
-  const prepare = (content: string) => {
-    const truncated = truncateCode(content);
-    return numbered ? numberLines(truncated) : truncated;
-  };
+  const prepare = (content: string) => truncateCode(content, numbered);
 
   if (files.length === 1 && !files[0].filename) {
     const truncated = prepare(files[0].content);
@@ -917,7 +937,7 @@ export async function generateReview({
     ),
     responseSchema: buildReviewResponseSchema(scoreKind, rubric, files),
     parse: (text) => {
-      const parsed = parseReviewResponse(text, scoreKind, rubric, files);
+      const parsed = parseReviewResponse(text, scoreKind, rubric, reviewedFiles(files));
       return parsed.ok ? { ok: true, value: parsed.reviewJson } : parsed;
     },
     models: modelChainFor(modelName),
