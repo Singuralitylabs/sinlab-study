@@ -85,7 +85,9 @@ GRANT UPDATE (title, body) ON public.learner_notes TO authenticated;
 
 -- Runs as the migration owner (RLS bypassed). Only non-blank memos on contents that still exist.
 -- The NOT EXISTS makes it safe to run again after deploy, to pick up memos written on the old screen
--- between this migration and the deploy (release steps: docs/database.md 3.31).
+-- between this migration and the deploy (release steps: docs/database.md 3.31). Re-run only once, right
+-- after the deploy: the match is on the body, so a copied note the learner later edited or deleted
+-- would come back with its old text.
 INSERT INTO public.learner_notes (user_id, theme_id, content_id, title, body, created_at, updated_at)
 SELECT rn.user_id, lp.theme_id, rn.content_id, '学習メモ', rn.memo, rn.created_at, rn.updated_at
 FROM public.review_notes rn
