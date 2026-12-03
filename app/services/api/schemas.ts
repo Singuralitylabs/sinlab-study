@@ -559,6 +559,7 @@ const ThemeBaseSchema = z.object({
   description: OptionalNullableString,
   is_published: OptionalBoolean,
   is_coming_soon: OptionalBoolean,
+  ai_review_code_examples: OptionalBoolean,
   image_url: OptionalNullableString,
   theme_color: ThemeColorSchema,
 });

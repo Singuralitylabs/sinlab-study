@@ -752,6 +752,30 @@ describe("POST /api/ai-review - 単一ファイル提出の言語", () => {
     );
   });
 
+  it("テーマの ai_review_code_examples を codeExamples として渡す（読めなければ true）", async () => {
+    const withTheme = (theme: unknown) =>
+      mockSubmission({
+        code_content: "const a = 1;",
+        code_files: null,
+        content: {
+          id: 5,
+          exercise_instructions: "課題",
+          code_language: "javascript",
+          phase: theme === undefined ? null : { theme },
+        },
+      });
+
+    withTheme({ ai_review_code_examples: false });
+    await POST(request() as never);
+    withTheme({ ai_review_code_examples: true });
+    await POST(request() as never);
+    withTheme(undefined);
+    await POST(request() as never);
+
+    const passed = vi.mocked(generateReview).mock.calls.map((call) => call[0].codeExamples);
+    expect(passed).toEqual([false, true, true]);
+  });
+
   it("提出が starter_files と同一なら 400（claim 前）", async () => {
     const starter = [{ filename: "index.html", language: "html", content: "<div></div>" }];
     mockSubmission({

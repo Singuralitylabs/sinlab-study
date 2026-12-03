@@ -63,6 +63,7 @@ erDiagram
 - `image_url`: サムネイル画像。Storage 配信分は環境非依存の相対パス `/storage/v1/object/public/thumbnails/theme-{id}/thumbnail.{ext}?v={timestamp}` を保存する。未設定時はプレースホルダー表示
 - `theme_color`: テーマカラー（`#RRGGBB`。CHECK で形式を固定。NULL 可）。サムネイル画像の背景色を `/manage` で登録し、修了証の配色に使う（[機能設計書](./specification.md)13.4節）。NULL は未設定で、修了証は `theme_id` で選ぶ既定のパレットになる。本番と開発で `theme_id` が違うため、値はマイグレーションで入れず `/manage` で環境ごとに登録する
 - `hero_image_url`: フェーズ一覧（`/learn/[themeId]`）の冒頭に出す横長（16:5）の専用画像（任意）。`image_url` と同じ形式で `/storage/v1/object/public/thumbnails/theme-{id}/hero.{ext}?v={timestamp}` を保存する。NULL のときは `image_url` を中央基準で切り抜いて使い、どちらも無ければヒーローを出さない
+- `ai_review_code_examples`: AIレビューの直し方のヒント・指摘箇所でコード例を示すか（NOT NULL、既定 true。#610）。受講生がコードを手で書かないテーマ（AI駆動開発）では false にし、AI への頼み方と確かめ方を書かせる（[機能設計書](./specification.md)6.1.2節）。秘匿ではなく、AIレビュー API は受講生の通常クライアントで読む。定義は `20261203090000_add_theme_ai_review_code_examples.sql`
 - `is_coming_soon`: 準備中として表示するか（NOT NULL、既定 false。#593）。`is_published` が true でない間だけ意味を持ち、受講者の `/learn` に「coming soon...」のカードとして見出しだけを出す（[機能設計書](./specification.md)3.3節）。公開済みの行では無視する。受講者は RLS で未公開テーマの行を読めないため、表示用の値は `get_coming_soon_themes()`（`SECURITY DEFINER`。`is_coming_soon = true AND is_published IS NOT TRUE AND is_deleted = false` の行の `id, name, description, image_url, display_order` だけを返し、呼び出し元の `get_user_status()` が `active` / `trial` でなければ0行。EXECUTE は `authenticated` / `service_role` のみ）から取る。**RLS を広げて見せない**（フェーズ・コンテンツの取得や進捗の集計は RLS に頼って未公開テーマを除いているため、混ざる）。定義は `20261124090000_add_theme_coming_soon.sql`
 
 ### 3.2 learning_phases（学習フェーズ）
@@ -131,7 +132,7 @@ erDiagram
 - 受講生は自分の提出に紐づくレビューのみ閲覧でき、admin / maintainer は全件閲覧できる（6.4参照）
 - `counts_toward_limit`（NOT NULL・既定 `true`）: 管理者のリセット（#482）で `false` になった行は、回数の上限の集計に数えない。行・履歴・合格判定・トークン記録は残す。**1提出1行の枠は解放しない**（レビュー済みの提出を再実行するには再レビューの許可が要る）。再レビューの許可は完了済みの行（**合格済みは除く**。修了証の根拠になるため）を `failed` に戻し、あわせて `false` にする（再実行は回数を消費しない。`claim_ai_review()` は再利用時にこの列を触らない）
 - 管理者の操作は RPC `admin_reset_ai_review_limits()` / `admin_reopen_ai_review()`（service_role のみ。`claim_ai_review()` と同じユーザー単位の advisory lock の中で実行）。操作履歴は `ai_review_limit_resets`（3.25）
-- `review_json`（JSONB）: 構造化結果 `{ requirements: [{ key, name, status, comment }], code_quality: { level, comment }, suggestions, advice }`。`review_content` には同じ内容を Markdown に描画した文字列を保存し、旧来の表示との互換を保つ
+- `review_json`（JSONB）: 構造化結果 `{ requirements: [{ key, name, status, comment, hint? }], code_quality: { level, comment }, suggestions, advice, annotations? }`。`hint`（partial / unmet の直し方）と `annotations`（`[{ file, start_line, end_line, comment, requirement_key? }]`。提出コードの指摘箇所）は #610 以降のコード提出だけが持つ任意項目で、点数・合否・復習リストには使わない（[機能設計書](./specification.md)6.1.2節）。`review_content` には同じ内容を Markdown に描画した文字列を保存し、旧来の表示との互換を保つ
 - `score_kind`（NOT NULL・既定 `legacy`・CHECK）: `rubric` = 採点基準に基づく採点 / `estimated` = 基準未設定の参考採点 / `none` = URL 提出で採点対象外 / `legacy` = 構造化採点以前の自由文レビュー / `incomplete` = このシステムが作成し、まだ採点が完了していない行（`pending` / `processing` / `failed`）。既定は `legacy` のままなので既存行は再採点せず、新規の確保と再利用だけが `incomplete` を書く。完了時に `rubric` / `estimated` / `none` へ置き換わる
 - `overall_score`: コードが判定ラベルから計算した 0〜100（AI の出した数値ではない）。`none` は NULL
 - `rubric_version`: `score_kind = 'rubric'` のとき、採点に使った `grading_rubric.version`

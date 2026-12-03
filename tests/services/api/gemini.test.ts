@@ -16,6 +16,7 @@ import {
   GEMINI_THINKING_LEVEL,
   GEMINI_TOTAL_BUDGET_MS,
 } from "@/app/constants/gemini";
+import { REVIEW_MAX_ANNOTATIONS } from "@/app/constants/grading";
 import { USER_STATUS } from "@/app/constants/user";
 
 const { generateContentMock, GoogleGenAIMock } = vi.hoisted(() => {
@@ -240,7 +241,7 @@ describe("buildUserPrompt", () => {
       files: [{ filename: "", language: "", content: "const x = 1;" }],
     });
 
-    expect(prompt).toContain("## 提出コード\n```\nconst x = 1;\n```");
+    expect(prompt).toContain("## 提出コード\n### ファイル1\n```\n1 | const x = 1;\n```");
   });
 
   it("単一ファイル（ファイル名なし）に言語があればコードフェンスに付ける", () => {
@@ -249,7 +250,7 @@ describe("buildUserPrompt", () => {
       files: [{ filename: "", language: "sql", content: "SELECT 1;" }],
     });
 
-    expect(prompt).toContain("## 提出コード\n```sql\nSELECT 1;\n```");
+    expect(prompt).toContain("## 提出コード\n### ファイル1\n```sql\n1 | SELECT 1;\n```");
   });
 
   it("単一ファイルの gas は Markdown で通じる javascript としてフェンスに付ける", () => {
@@ -258,7 +259,9 @@ describe("buildUserPrompt", () => {
       files: [{ filename: "", language: "gas", content: "function main() {}" }],
     });
 
-    expect(prompt).toContain("## 提出コード\n```javascript\nfunction main() {}\n```");
+    expect(prompt).toContain(
+      "## 提出コード\n### ファイル1\n```javascript\n1 | function main() {}\n```"
+    );
   });
 
   it("単一ファイルの言語が既知の値でなければコードフェンスに付けない（フェンスを壊さない）", () => {
@@ -267,7 +270,7 @@ describe("buildUserPrompt", () => {
       files: [{ filename: "", language: "sql\n```", content: "SELECT 1;" }],
     });
 
-    expect(prompt).toContain("## 提出コード\n```\nSELECT 1;\n```");
+    expect(prompt).toContain("## 提出コード\n### ファイル1\n```\n1 | SELECT 1;\n```");
   });
 
   it("コード中のバッククォートより長いフェンスで囲み、提出内容でフェンスが閉じないようにする", () => {
@@ -276,7 +279,9 @@ describe("buildUserPrompt", () => {
       type: "code",
       files: [{ filename: "", language: "markdown", content: readme }],
     });
-    expect(single).toContain(`## 提出コード\n\`\`\`\`markdown\n${readme}\n\`\`\`\``);
+    expect(single).toContain(
+      "## 提出コード\n### ファイル1\n````markdown\n1 | # 手順\n2 | ```bash\n3 | npm install\n4 | ```\n5 | 以降の文\n````"
+    );
 
     const multi = buildUserPrompt("課題", {
       type: "code",
@@ -285,8 +290,8 @@ describe("buildUserPrompt", () => {
         { filename: "main.js", language: "javascript", content: "const a = 1;" },
       ],
     });
-    expect(multi).toContain("### README.md (markdown)\n`````\n````js\nx\n````\n`````");
-    expect(multi).toContain("### main.js (javascript)\n```\nconst a = 1;\n```");
+    expect(multi).toContain("### README.md (markdown)\n`````\n1 | ````js\n2 | x\n3 | ````\n`````");
+    expect(multi).toContain("### main.js (javascript)\n```\n1 | const a = 1;\n```");
   });
 
   it("単一ファイル（ファイル名なし）は上限を超えた分を省略する", () => {
@@ -311,9 +316,11 @@ describe("buildUserPrompt", () => {
       ],
     });
 
-    expect(prompt).toContain(`${"b".repeat(GEMINI_MAX_CODE_LENGTH)}\n\n... (5文字省略)`);
+    expect(prompt).toContain(
+      `1 | ${"b".repeat(GEMINI_MAX_CODE_LENGTH)}\n2 | \n3 | ... (5文字省略)`
+    );
     expect(prompt).not.toContain(long);
-    expect(prompt).toContain("### main.js (javascript)\n```\nconst a = 1;\n```");
+    expect(prompt).toContain("### main.js (javascript)\n```\n1 | const a = 1;\n```");
   });
 
   it("複数ファイルはファイル名・言語付きで並べる", () => {
@@ -325,8 +332,8 @@ describe("buildUserPrompt", () => {
       ],
     });
 
-    expect(prompt).toContain("### コード.gs (javascript)\n```\nfunction main() {}\n```");
-    expect(prompt).toContain("### index.html (html)\n```\n<p>hi</p>\n```");
+    expect(prompt).toContain("### コード.gs (javascript)\n```\n1 | function main() {}\n```");
+    expect(prompt).toContain("### index.html (html)\n```\n1 | <p>hi</p>\n```");
   });
 
   it("初期コードがあるときは ## 初期コード を入れ、書き足し部分を中心に評価する旨を書く", () => {
@@ -394,6 +401,42 @@ function rubricResponse(overrides: Record<string, unknown> = {}) {
   });
 }
 
+describe("buildUserPrompt (行番号・ヒントの方針, #610)", () => {
+  it("提出コードには桁をそろえた行番号を付け、初期コードには付けない", () => {
+    const content = Array.from({ length: 10 }, (_, i) => `line${i + 1}`).join("\n");
+    const prompt = buildUserPrompt(
+      "課題",
+      { type: "code", files: [{ filename: "main.py", language: "python", content }] },
+      null,
+      null,
+      [{ filename: "main.py", language: "python", content: "    pass" }]
+    );
+    expect(prompt).toContain(" 1 | line1\n 2 | line2");
+    expect(prompt).toContain("10 | line10");
+    expect(prompt).toContain("```\n    pass\n```");
+  });
+
+  it("codeExamples が false のときだけ、コードを書かない方針を入れる", () => {
+    const withCode = buildUserPrompt("課題", CODE_SUBMISSION, null, RUBRIC);
+    const withoutCode = buildUserPrompt("課題", CODE_SUBMISSION, null, RUBRIC, null, false);
+    expect(withCode).not.toContain("## ヒントの書き方");
+    expect(withoutCode).toContain("## ヒントの書き方");
+    expect(withoutCode).toContain("書き直したコードを書かないでください");
+  });
+
+  it("URL 提出には方針を入れない", () => {
+    const prompt = buildUserPrompt(
+      "課題",
+      { type: "url", content: "https://e.com" },
+      null,
+      null,
+      null,
+      false
+    );
+    expect(prompt).not.toContain("## ヒントの書き方");
+  });
+});
+
 describe("buildUserPrompt (採点基準)", () => {
   it("採点基準がある場合は key と名前を列挙し、AI に key の変更を禁じる", () => {
     const prompt = buildUserPrompt("課題", CODE_SUBMISSION, null, RUBRIC);
@@ -420,6 +463,58 @@ describe("buildUserPrompt (採点基準)", () => {
 });
 
 describe("parseReviewResponse", () => {
+  it("指摘箇所は提出ファイルの行に合うものだけ残し、ヒントは partial / unmet だけ残す（#610）", () => {
+    const text = rubricResponse({
+      requirements: [
+        { key: "r1", status: "met", comment: "ok", hint: "不要" },
+        { key: "r2", status: "partial", comment: "一部", hint: "```js\nif (!x) return;\n```" },
+      ],
+      annotations: [
+        { file: "ファイル1", start_line: 1, end_line: 1, comment: "ここ", requirement_key: "r2" },
+        { file: "ファイル1", start_line: 9, end_line: 9, comment: "範囲外" },
+        { file: "other.js", start_line: 1, end_line: 1, comment: "無いファイル" },
+      ],
+    });
+
+    const result = parseReviewResponse(text, "rubric", RUBRIC, CODE_SUBMISSION.files);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.reviewJson.requirements[0]).not.toHaveProperty("hint");
+      expect(result.reviewJson.requirements[1].hint).toBe("```js\nif (!x) return;\n```");
+      expect(result.reviewJson.annotations).toEqual([
+        { file: "ファイル1", start_line: 1, end_line: 1, comment: "ここ", requirement_key: "r2" },
+      ]);
+    }
+  });
+
+  it("指摘箇所が壊れていてもレビュー自体は成功する（再生成しない）", () => {
+    const text = rubricResponse({ annotations: "broken" });
+    const result = parseReviewResponse(text, "rubric", RUBRIC, CODE_SUBMISSION.files);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.reviewJson.annotations).toEqual([]);
+    }
+  });
+
+  it("estimated でもヒントと指摘箇所を整える", () => {
+    const text = JSON.stringify({
+      requirements: [{ key: "r1", name: "要件A", status: "unmet", comment: "c", hint: "手順" }],
+      code_quality: { level: "fair", comment: "c" },
+      suggestions: [],
+      advice: "a",
+      annotations: [
+        { file: "ファイル1", start_line: 1, end_line: 1, comment: "x", requirement_key: "r1" },
+      ],
+    });
+    const result = parseReviewResponse(text, "estimated", null, CODE_SUBMISSION.files);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.reviewJson.requirements[0].hint).toBe("手順");
+      expect(result.reviewJson.annotations).toHaveLength(1);
+    }
+  });
+
   it("rubric: 名前は採点基準から補い、基準の並び順に揃える", () => {
     const text = rubricResponse({
       requirements: [
@@ -585,6 +680,36 @@ describe("generateReview", () => {
     expect(schema.properties.requirements.maxItems).toBe("2");
     expect(schema.properties.requirements.items.properties.key.enum).toEqual(["r1", "r2"]);
     expect(schema.properties.suggestions.maxItems).toBe("2");
+  });
+
+  it("responseSchema の指摘箇所はファイル名を enum で縛り、件数に上限を付ける（#610）", async () => {
+    generateContentMock.mockResolvedValue({ text: rubricResponse() });
+
+    await generateReview({
+      ...baseParams,
+      submission: {
+        type: "code",
+        files: [
+          { filename: "a.js", language: "javascript", content: "1" },
+          { filename: "", language: "", content: "2" },
+        ],
+      },
+    });
+
+    const schema = generateContentMock.mock.calls[0][0].config.responseSchema;
+    expect(schema.required).toContain("annotations");
+    expect(schema.properties.annotations.maxItems).toBe(String(REVIEW_MAX_ANNOTATIONS));
+    expect(schema.properties.annotations.items.properties.file.enum).toEqual(["a.js", "ファイル2"]);
+    expect(schema.properties.requirements.items.properties.hint).toBeDefined();
+    expect(schema.properties.requirements.items.required).not.toContain("hint");
+  });
+
+  it("codeExamples: false はプロンプトに方針を入れる", async () => {
+    generateContentMock.mockResolvedValue({ text: rubricResponse() });
+
+    await generateReview({ ...baseParams, codeExamples: false });
+
+    expect(generateContentMock.mock.calls[0][0].contents).toContain("## ヒントの書き方");
   });
 
   it("採点基準なしのコード提出は estimated（rubric_version なし）", async () => {

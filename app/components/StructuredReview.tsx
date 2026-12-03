@@ -1,5 +1,6 @@
 import { CircleCheck, CircleMinus, CircleX } from "lucide-react";
 import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
+import { ReviewAnnotations } from "@/app/components/ReviewAnnotations";
 import { ReviewNoteMemoField } from "@/app/components/ReviewNoteEditor";
 import {
   describeNotPassedReasons,
@@ -8,7 +9,7 @@ import {
   type PassDisplay,
   SCORE_KIND_NOTES,
 } from "@/app/lib/grading";
-import type { RequirementStatus, ReviewJson, ScoreKind } from "@/app/types";
+import type { CodeFile, RequirementStatus, ReviewJson, ScoreKind } from "@/app/types";
 
 const STATUS_ICON: Record<RequirementStatus, typeof CircleCheck> = {
   met: CircleCheck,
@@ -35,6 +36,8 @@ interface StructuredReviewProps {
   contentId?: number;
   /** Existing memos keyed by requirement key (from review_notes). Plain object for RSC props. */
   memosByKey?: Readonly<Record<string, string | null>>;
+  /** The reviewed submission's files, for the annotated excerpts. */
+  codeFiles?: readonly CodeFile[] | null;
 }
 
 export function StructuredReview({
@@ -44,6 +47,7 @@ export function StructuredReview({
   score = null,
   contentId,
   memosByKey,
+  codeFiles,
 }: StructuredReviewProps) {
   return (
     <div className="space-y-4 text-sm">
@@ -79,6 +83,15 @@ export function StructuredReview({
                       content={requirement.comment}
                       className="prose-sm text-muted-foreground"
                     />
+                    {requirement.hint && requirement.status !== "met" && (
+                      // Folded so learners try on their own first instead of copying the fix.
+                      <details className="mt-1 rounded-md border px-3 py-1.5">
+                        <summary className="cursor-pointer select-none text-xs font-medium text-primary">
+                          直し方のヒントを見る
+                        </summary>
+                        <MarkdownRenderer content={requirement.hint} className="prose-sm mt-1" />
+                      </details>
+                    )}
                     {showReviewListCue && (
                       <div className="mt-2 space-y-1">
                         <p className="text-xs text-muted-foreground">復習リストに追加されました</p>
@@ -95,6 +108,14 @@ export function StructuredReview({
             })}
           </ul>
         </section>
+      )}
+
+      {scoreKind !== "none" && (
+        <ReviewAnnotations
+          annotations={reviewJson.annotations ?? []}
+          codeFiles={codeFiles}
+          requirements={reviewJson.requirements}
+        />
       )}
 
       {scoreKind === "none" ? (

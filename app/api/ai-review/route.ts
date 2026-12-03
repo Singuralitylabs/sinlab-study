@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     const { data: submission, error: submissionError } = await supabase
       .from("submissions")
       .select(
-        "*, content:learning_contents(id, exercise_instructions, code_language, starter_files)"
+        "*, content:learning_contents(id, exercise_instructions, code_language, starter_files, phase:learning_phases(theme:learning_themes(ai_review_code_examples)))"
       )
       .eq("id", submissionId)
       .single();
@@ -196,6 +196,9 @@ export async function POST(request: NextRequest) {
         gradingRubric: parseGradingRubric(rubricRow.grading_rubric),
         // starter_files is learner-visible (column grant); do not read it via service_role.
         starterFiles: parseStarterFiles(content.starter_files),
+        // Read with the learner's client (themes are not secret). An unreadable theme falls back
+        // to showing code hints, the column default.
+        codeExamples: content.phase?.theme?.ai_review_code_examples !== false,
         apiKey,
       });
 

@@ -567,6 +567,11 @@ export default async function ContentPage({ params }: PageProps) {
                                 defaultExpanded={false}
                                 contentId={showReviewListNotes ? contentIdNum : undefined}
                                 memosByKey={showReviewListNotes ? memosByKey : undefined}
+                                codeFiles={
+                                  latestSubmission.submission_type === "code"
+                                    ? getSubmissionCodeFiles(latestSubmission)
+                                    : null
+                                }
                               />
                             </div>
                           )}

@@ -845,6 +845,7 @@ export type Database = {
       };
       learning_themes: {
         Row: {
+          ai_review_code_examples: boolean;
           created_at: string | null;
           description: string | null;
           display_order: number | null;
@@ -859,6 +860,7 @@ export type Database = {
           updated_at: string | null;
         };
         Insert: {
+          ai_review_code_examples?: boolean;
           created_at?: string | null;
           description?: string | null;
           display_order?: number | null;
@@ -873,6 +875,7 @@ export type Database = {
           updated_at?: string | null;
         };
         Update: {
+          ai_review_code_examples?: boolean;
           created_at?: string | null;
           description?: string | null;
           display_order?: number | null;
