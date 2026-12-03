@@ -273,13 +273,16 @@ function MarkedPre({ text, marks }: { text: string; marks: boolean[] | null }) {
   if (!marks?.includes(true)) {
     return <pre className={PRE_WRAP}>{text}</pre>;
   }
+  const lines = text.split("\n");
   return (
     <pre className={PRE_WRAP}>
-      {text.split("\n").map((line, index) => (
-        // min-h-lh keeps an empty line one line tall; the spans' block breaks replace the "\n".
+      {lines.map((line, index) => (
+        // The "\n" stays inside each span: copy turns block boundaries into a single line break,
+        // so without it every blank line would vanish from pasted code. A trailing newline inside a
+        // block adds no extra line; min-h-lh keeps an empty line one line tall.
         // biome-ignore lint/suspicious/noArrayIndexKey: lines are derived once from fixed text
         <span key={index} className={cn("-mx-4 block min-h-lh px-4", marks[index] && MARK_CLASS)}>
-          {line}
+          {index < lines.length - 1 ? `${line}\n` : line}
         </span>
       ))}
     </pre>
