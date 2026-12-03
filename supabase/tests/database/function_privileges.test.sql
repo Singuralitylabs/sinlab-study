@@ -141,6 +141,7 @@ select is(
     'claim_ai_review(integer,integer,integer,text,timestamp with time zone,timestamp with time zone,integer,integer,integer)',
     'claim_email_test_send(integer,timestamp with time zone,integer)',
     'claim_notification_email_confirm(integer,text,timestamp with time zone,integer)',
+    'claim_ops_alert(text,integer)',
     'content_requires_review_pass(integer)',
     'content_review_pass_unachievable(integer)',
     'content_visible_to_caller(integer,text)',
