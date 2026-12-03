@@ -16,6 +16,12 @@ import { UnpublishedBadge } from "@/app/components/UnpublishedBadge";
 import { VideoContent } from "@/app/components/VideoContent";
 import { aiChatKindOf, isAiChatEnabled } from "@/app/constants/ai-chat";
 import { ANALYTICS_EVENT, UPGRADE_CTA_SOURCE } from "@/app/constants/analytics";
+import {
+  CONTENT_PROSE_WIDTH_CLASS,
+  CONTENT_SLIDE_FIT_CLASS,
+  CONTENT_VIDEO_FIT_CLASS,
+  contentPageWidthClass,
+} from "@/app/constants/content-layout";
 import { isStripeEnabled } from "@/app/constants/stripe";
 import { USER_STATUS } from "@/app/constants/user";
 import { computeDailyTotalRemaining, computeRemainingReviews } from "@/app/lib/ai-review-limits";
@@ -56,6 +62,7 @@ import { getServerAuth } from "@/app/services/auth/server-auth";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import { AIReviewLimitNotice } from "./AIReviewLimitNotice";
 import { CompleteButton } from "./CompleteButton";
 import { ExerciseCompletionStatus } from "./ExerciseCompletionStatus";
@@ -382,7 +389,7 @@ export default async function ContentPage({ params }: PageProps) {
   const showSubmissionEditor = !latestSubmission || isRetrying;
 
   return (
-    <div className="max-w-4xl mx-auto">
+    <div className={cn(contentPageWidthClass(content.content_type), "mx-auto")}>
       {userId ? <RecordContentView contentId={contentIdNum} /> : null}
       <PageTitle
         title={content.title}
@@ -409,7 +416,7 @@ export default async function ContentPage({ params }: PageProps) {
       <Card className="mb-6">
         <CardContent className="pt-6">
           {content.content_type === "video" && content.video_url && (
-            <div className="mb-6">
+            <div className={cn(CONTENT_VIDEO_FIT_CLASS, "mb-6")}>
               <VideoContent videoUrl={content.video_url} streamPlayback={streamPlayback} />
             </div>
           )}
@@ -421,12 +428,15 @@ export default async function ContentPage({ params }: PageProps) {
           {content.content_type === "slide" && (
             <>
               {content.pdf_url && (
-                <div className={content.text_content ? "mb-6" : undefined}>
+                <div className={cn(CONTENT_SLIDE_FIT_CLASS, content.text_content && "mb-6")}>
                   <SlideContent signedUrl={slideSignedUrl} />
                 </div>
               )}
               {content.text_content && (
-                <MarkdownRenderer content={resolveMarkdownStorageUrls(content.text_content)} />
+                <MarkdownRenderer
+                  content={resolveMarkdownStorageUrls(content.text_content)}
+                  className={CONTENT_PROSE_WIDTH_CLASS}
+                />
               )}
             </>
           )}
@@ -460,9 +470,11 @@ export default async function ContentPage({ params }: PageProps) {
 
           {content.content_type === "exercise" && content.exercise_instructions && (
             <div>
-              <MarkdownRenderer content={content.exercise_instructions} />
+              <div className={CONTENT_PROSE_WIDTH_CLASS}>
+                <MarkdownRenderer content={content.exercise_instructions} />
 
-              {content.hint && <ExerciseHint hint={content.hint} />}
+                {content.hint && <ExerciseHint hint={content.hint} />}
+              </div>
 
               {userId && (
                 <div className="mt-8">
@@ -535,7 +547,7 @@ export default async function ContentPage({ params }: PageProps) {
                           />
 
                           {visibleReview && (
-                            <div className="mb-6">
+                            <div className={cn(CONTENT_PROSE_WIDTH_CLASS, "mb-6")}>
                               <div className="mb-2 flex min-w-0 flex-wrap items-center gap-2">
                                 <h3 className="text-lg font-semibold">AIレビュー結果</h3>
                                 <Badge
@@ -624,7 +636,10 @@ export default async function ContentPage({ params }: PageProps) {
           <Card className="mb-6">
             <CardContent className="pt-6">
               <h2 className="text-sm font-semibold text-muted-foreground mb-2">概要</h2>
-              <MarkdownRenderer content={resolveMarkdownStorageUrls(content.description)} />
+              <MarkdownRenderer
+                content={resolveMarkdownStorageUrls(content.description)}
+                className={CONTENT_PROSE_WIDTH_CLASS}
+              />
             </CardContent>
           </Card>
         )}

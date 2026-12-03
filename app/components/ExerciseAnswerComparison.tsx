@@ -19,8 +19,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
- * Below this the sidebar (256px) and the page's max-w-4xl leave ~330px per column, too narrow to
- * read code, so the answer stays below the submission as before.
+ * At 1280px the sidebar (256px) leaves ~455px per column, widening up to ~600px on the max-w-7xl
+ * exercise page. Narrower viewports (tablets, small laptops) fall back to the stacked layout: below
+ * ~1150px a column drops under ~380px, too narrow to compare code line by line.
  */
 export const SIDE_BY_SIDE_MEDIA_QUERY = "(min-width: 1280px)";
 
