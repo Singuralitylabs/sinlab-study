@@ -245,13 +245,18 @@ describe("AiChatPanel", () => {
           contentType="text"
           stripeEnabled
           canSave
-          initialTurns={[{ question: "前の質問", answer: "前の回答" }]}
+          initialTurns={[
+            { question: "前の質問", answer: "前の回答" },
+            { question: "前の質問2", answer: "前の回答2" },
+          ]}
         />
       );
     });
     expect(container.textContent).toContain("前の質問");
     expect(container.textContent).toContain("前の回答");
     expect(buttonByText("復習リストに残す")).toBeUndefined();
+    // Two restored turns alone must not offer a second copy of the same saved conversation.
+    expect(buttonByText("この会話をまとめて残す")).toBeUndefined();
 
     await typeQuestion("続きの質問");
     await submit();
@@ -259,8 +264,11 @@ describe("AiChatPanel", () => {
     expect(JSON.parse(String(sent?.init?.body)).history).toEqual([
       { role: "user", content: "前の質問" },
       { role: "assistant", content: "前の回答" },
+      { role: "user", content: "前の質問2" },
+      { role: "assistant", content: "前の回答2" },
     ]);
     expect(buttonByText("復習リストに残す")).toBeDefined();
+    expect(buttonByText("この会話をまとめて残す")).toBeDefined();
   });
 
   it("2往復以上なら会話をまとめて1件で残せる", async () => {

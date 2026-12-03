@@ -218,7 +218,10 @@ export function AiChatPanel({
   }
 
   const answeredCount = turns.filter((turn) => turn.answer !== null).length;
-  const conversation = conversationToSave(turns);
+  // A conversation put back by 「続けて聞く」 is already in the review list: offer to save it again
+  // only once something new was answered, or the same entry would be saved twice.
+  const hasNewAnswer = turns.some((turn) => !turn.restored && turn.answer !== null);
+  const conversation = hasNewAnswer ? conversationToSave(turns) : null;
   const conversationSaved =
     conversationSaveState === "saved" && conversationSavedAt === answeredCount;
 
