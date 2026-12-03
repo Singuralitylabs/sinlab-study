@@ -9,14 +9,21 @@ import {
   UnderstoodCheckbox,
 } from "@/app/components/ReviewNoteEditor";
 import type { SavedChatNoteView } from "@/app/lib/ai-chat-saved-notes";
+import {
+  LEARNER_NOTE_OTHER_THEME_NAME,
+  type LearnerNoteTarget,
+  type LearnerNoteView,
+  learnerNoteViewFromRow,
+  sortLearnerNoteViews,
+} from "@/app/lib/learner-notes";
 import type {
-  FreeMemoView,
   OrphanMemoView,
   ReviewListItemView,
   ReviewListThemeOption,
 } from "@/app/services/api/review-list-server";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LearnerNotesList } from "./LearnerNotesList";
 import { SavedChatNotesList } from "./SavedChatNotesList";
 
 export type ReviewListTab = "ai" | "memo" | "chat";
@@ -24,7 +31,7 @@ type AiSegment = "open" | "done" | "overcome";
 
 const TAB_DESCRIPTIONS: Record<ReviewListTab, string> = {
   ai: "演習のAIレビューで足りなかった要件が、提出のたびに自動で入ります。",
-  memo: "コンテンツごとに自分で書き残したメモです。",
+  memo: "自分で書き残したメモです。ここの「メモを追加」か、記事・スライド・演習の画面の「復習リストに追加」から増やせます。",
   chat: "シンラビの回答のうち、「復習リストに残す」で保存したものです。",
 };
 
@@ -43,7 +50,7 @@ const EMPTY_MESSAGES: Record<AiSegment | "memo" | "chat", { title: string; body:
   },
   memo: {
     title: "自分のメモはまだありません",
-    body: "記事・スライド・演習の画面の下にある「学習メモ」に書くと、ここに並びます。",
+    body: "「メモを追加」を押すか、記事・スライド・演習の画面の「復習リストに追加」から書き残せます。",
   },
   chat: {
     title: "シンラビに聞いたことはまだありません",
@@ -66,13 +73,23 @@ function groupByTheme<T extends { themeId: number; themeName: string }>(
   return groups;
 }
 
+/** Theme filter value: "" = all, OTHER_THEME_FILTER = notes in その他, else a theme id. */
+const OTHER_THEME_FILTER = "other";
+
 function matches(
-  item: { themeId: number },
+  item: { themeId: number | null },
   texts: readonly (string | null | undefined)[],
   query: string,
-  themeId: number | null
+  themeFilter: string
 ): boolean {
-  if (themeId !== null && item.themeId !== themeId) return false;
+  if (themeFilter === OTHER_THEME_FILTER && item.themeId !== null) return false;
+  if (
+    themeFilter !== "" &&
+    themeFilter !== OTHER_THEME_FILTER &&
+    String(item.themeId) !== themeFilter
+  ) {
+    return false;
+  }
   if (query === "") return true;
   return texts.some((text) => text?.toLowerCase().includes(query));
 }
@@ -146,7 +163,7 @@ export function ReviewListClient({
   unovercome,
   overcome,
   orphanMemos,
-  freeMemos,
+  learnerNotes = { notes: [], targets: [], loadFailed: false },
   savedChatNotes,
   themes = [],
   initialTab = "ai",
@@ -154,7 +171,7 @@ export function ReviewListClient({
   unovercome: ReviewListItemView[];
   overcome: ReviewListItemView[];
   orphanMemos: OrphanMemoView[];
-  freeMemos: FreeMemoView[];
+  learnerNotes?: { notes: LearnerNoteView[]; targets: LearnerNoteTarget[]; loadFailed: boolean };
   /** null hides the tab (chat off and nothing saved). */
   savedChatNotes: { notes: SavedChatNoteView[]; loadFailed: boolean } | null;
   themes?: ReviewListThemeOption[];
@@ -165,11 +182,12 @@ export function ReviewListClient({
   );
   const [segment, setSegment] = useState<AiSegment>("open");
   const [query, setQuery] = useState("");
-  const [themeId, setThemeId] = useState<number | null>(null);
+  const [themeFilter, setThemeFilter] = useState("");
   // Owned here (not in the tab bodies): bodies unmount on a tab switch, and a moved or deleted item
   // must stay moved or deleted when the learner comes back.
   const [openItems, setOpenItems] = useState(unovercome);
   const [chatNotes, setChatNotes] = useState(savedChatNotes?.notes ?? []);
+  const [ownNotes, setOwnNotes] = useState(learnerNotes.notes);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -179,7 +197,7 @@ export function ReviewListClient({
       item,
       [item.contentTitle, item.requirementName, item.comment, item.memo, item.themeName],
       normalizedQuery,
-      themeId
+      themeFilter
     );
 
   const toReview = openItems.filter((item) => !item.understood);
@@ -191,18 +209,23 @@ export function ReviewListClient({
       orphan,
       [orphan.contentTitle, orphan.requirementName, orphan.memo, orphan.themeName],
       normalizedQuery,
-      themeId
+      themeFilter
     )
   );
-  const visibleMemos = freeMemos.filter((memo) =>
-    matches(memo, [memo.contentTitle, memo.memo, memo.themeName], normalizedQuery, themeId)
+  const visibleOwnNotes = ownNotes.filter((note) =>
+    matches(
+      note,
+      [note.contentTitle, note.title, note.body, note.themeName],
+      normalizedQuery,
+      themeFilter
+    )
   );
   const visibleChatNotes = chatNotes.filter((note) =>
     matches(
       note,
       [note.contentTitle, note.question, note.answer, note.themeName],
       normalizedQuery,
-      themeId
+      themeFilter
     )
   );
 
@@ -211,10 +234,25 @@ export function ReviewListClient({
     ...openItems.map((item) => item.themeId),
     ...overcome.map((item) => item.themeId),
     ...orphanMemos.map((orphan) => orphan.themeId),
-    ...freeMemos.map((memo) => memo.themeId),
+    ...ownNotes.flatMap((note) => (note.themeId === null ? [] : [note.themeId])),
     ...chatNotes.map((note) => note.themeId),
   ]);
   const themeOptions = themes.filter((theme) => usedThemeIds.has(theme.themeId));
+  const hasOtherNotes = ownNotes.some((note) => note.themeId === null);
+  const filterChoices = themeOptions.length + (hasOtherNotes ? 1 : 0);
+
+  function saveOwnNote(row: Parameters<typeof learnerNoteViewFromRow>[0]) {
+    const view = learnerNoteViewFromRow(row, learnerNotes.targets);
+    if (!view) return;
+    setOwnNotes((prev) =>
+      sortLearnerNoteViews(
+        prev.some((note) => note.id === view.id)
+          ? prev.map((note) => (note.id === view.id ? view : note))
+          : [...prev, view],
+        learnerNotes.targets
+      )
+    );
+  }
 
   // Functional update: two quick changes on different items must both stick.
   function updateOpenItem(item: ReviewListItemView, patch: Partial<ReviewListItemView>) {
@@ -264,12 +302,10 @@ export function ReviewListClient({
             className="pl-9"
           />
         </div>
-        {themeOptions.length > 1 && (
+        {filterChoices > 1 && (
           <select
-            value={themeId ?? ""}
-            onChange={(event) =>
-              setThemeId(event.target.value === "" ? null : Number(event.target.value))
-            }
+            value={themeFilter}
+            onChange={(event) => setThemeFilter(event.target.value)}
             aria-label="テーマで絞り込む"
             className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
           >
@@ -279,6 +315,9 @@ export function ReviewListClient({
                 {theme.themeName}
               </option>
             ))}
+            {hasOtherNotes && (
+              <option value={OTHER_THEME_FILTER}>{LEARNER_NOTE_OTHER_THEME_NAME}</option>
+            )}
           </select>
         )}
       </div>
@@ -292,7 +331,7 @@ export function ReviewListClient({
           AIレビューの指摘（{toReview.length}）
         </TabButton>
         <TabButton active={tab === "memo"} onClick={() => setTab("memo")}>
-          自分のメモ（{freeMemos.length}）
+          自分のメモ（{ownNotes.length}）
         </TabButton>
         {savedChatNotes && (
           <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
@@ -445,26 +484,24 @@ export function ReviewListClient({
       )}
 
       {tab === "memo" &&
-        (visibleMemos.length === 0 ? (
-          <EmptyState {...(freeMemos.length === 0 ? EMPTY_MESSAGES.memo : NO_MATCH)} />
+        (learnerNotes.loadFailed ? (
+          <p className="py-8 text-center text-sm text-destructive">
+            自分のメモの取得に失敗しました。時間をおいて再読み込みしてください。
+          </p>
         ) : (
-          <div className="space-y-8">
-            {groupByTheme(visibleMemos).map((group) => (
-              <section key={group.themeId}>
-                <h2 className="mb-3 text-lg font-semibold">{group.themeName}</h2>
-                <ul className="space-y-3">
-                  {group.items.map((memo) => (
-                    <li key={memo.contentId} className="rounded-lg border border-border p-4">
-                      <Link href={memo.href} className="font-medium text-primary hover:underline">
-                        {memo.contentTitle}
-                      </Link>
-                      <p className="mt-2 whitespace-pre-wrap text-sm">{memo.memo}</p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          <LearnerNotesList
+            notes={visibleOwnNotes}
+            targets={learnerNotes.targets}
+            defaultThemeId={
+              themeFilter === "" || themeFilter === OTHER_THEME_FILTER ? null : Number(themeFilter)
+            }
+            emptyState={
+              <EmptyState {...(ownNotes.length === 0 ? EMPTY_MESSAGES.memo : NO_MATCH)} />
+            }
+            onSaved={saveOwnNote}
+            // Functional update: two quick deletes must both stick.
+            onDeleted={(id) => setOwnNotes((prev) => prev.filter((note) => note.id !== id))}
+          />
         ))}
 
       {tab === "chat" &&

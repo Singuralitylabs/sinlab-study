@@ -26,6 +26,7 @@ vi.mock("@/app/services/api/submissions-server");
 vi.mock("@/app/services/api/ai-review-usage-server");
 vi.mock("@/app/services/api/review-list-server", () => ({
   fetchReviewNotesForContent: vi.fn().mockResolvedValue({ data: [], error: null }),
+  fetchLearnerNotesForContent: vi.fn().mockResolvedValue({ data: [], error: null }),
 }));
 vi.mock("@/app/services/api/supabase-server", () => ({
   createServerSupabaseClient: vi.fn().mockResolvedValue({}),

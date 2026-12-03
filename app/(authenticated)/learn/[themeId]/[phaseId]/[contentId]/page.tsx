@@ -5,7 +5,10 @@ import { AppendixBadge } from "@/app/components/AppendixBadge";
 import { AiChatPanel } from "@/app/components/ai-chat/AiChatPanel";
 import type { CodeLanguage } from "@/app/components/code-editor-utils";
 import { ExerciseHint } from "@/app/components/ExerciseHint";
-import { LearningMemo } from "@/app/components/LearningMemo";
+import {
+  ContentLearnerNotes,
+  LearnerNoteAddButton,
+} from "@/app/components/learner-notes/ContentLearnerNotes";
 import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { PageTitle } from "@/app/components/PageTitle";
 import { SlideContent } from "@/app/components/SlideContent";
@@ -44,7 +47,10 @@ import {
   isPhaseHierarchyPublished,
 } from "@/app/services/api/learning-server";
 import { fetchQuizQuestions } from "@/app/services/api/quiz-server";
-import { fetchReviewNotesForContent } from "@/app/services/api/review-list-server";
+import {
+  fetchLearnerNotesForContent,
+  fetchReviewNotesForContent,
+} from "@/app/services/api/review-list-server";
 import { createSlideSignedUrl } from "@/app/services/api/slides-server";
 import { createStreamPlaybackForMember } from "@/app/services/api/stream-server";
 import { fetchLatestSubmissionByContentId } from "@/app/services/api/submissions-server";
@@ -277,6 +283,7 @@ export default async function ContentPage({ params }: PageProps) {
     aiReviewUsage,
     { data: reviewNotes },
     reviewPassState,
+    { data: learnerNotes },
   ] = await Promise.all([
     userId && exerciseContent
       ? fetchCompletedAIReviewByContentId(userId, contentIdNum)
@@ -318,6 +325,9 @@ export default async function ContentPage({ params }: PageProps) {
           passUnachievable: false,
           hasPassingReview: false,
         }),
+    showReviewListNotes && userId && isFullyPublished
+      ? fetchLearnerNotesForContent(userId, contentIdNum)
+      : Promise.resolve({ data: [] }),
   ]);
   const { requiresPass: requiresReviewPass, passUnachievable, hasPassingReview } = reviewPassState;
   // An uncompleted quiz gets no manual button: only an all-correct attempt completes it
@@ -327,16 +337,14 @@ export default async function ContentPage({ params }: PageProps) {
     content.content_type === "quiz" && !isCompleted && !quizError && quizQuestions.length > 0;
 
   const memosByKey: Record<string, string | null> = {};
-  let freeLearningMemo: string | null = null;
   if (showReviewListNotes) {
     for (const note of reviewNotes) {
-      if (note.requirement_key === null) {
-        freeLearningMemo = note.memo;
-      } else {
+      if (note.requirement_key !== null) {
         memosByKey[note.requirement_key] = note.memo;
       }
     }
   }
+  const showsLearnerNotes = showReviewListNotes && userId !== null && isFullyPublished;
 
   // A failed lookup hides only the remaining count, not the notice.
   const aiReviewRemaining =
@@ -404,6 +412,12 @@ export default async function ContentPage({ params }: PageProps) {
           </>
         }
       />
+
+      {showsLearnerNotes && (
+        <div className="-mt-3 mb-4 flex justify-end">
+          <LearnerNoteAddButton />
+        </div>
+      )}
 
       <Card className="mb-6">
         <CardContent className="pt-6">
@@ -674,8 +688,13 @@ export default async function ContentPage({ params }: PageProps) {
         </div>
       )}
 
-      {showReviewListNotes && userId && isFullyPublished && (
-        <LearningMemo contentId={contentIdNum} initialMemo={freeLearningMemo} />
+      {showsLearnerNotes && (
+        <ContentLearnerNotes
+          themeId={themeIdNum}
+          contentId={contentIdNum}
+          contentTitle={content.title}
+          initialNotes={learnerNotes}
+        />
       )}
 
       <PrevNextNav

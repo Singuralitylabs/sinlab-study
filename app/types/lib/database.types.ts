@@ -701,6 +701,61 @@ export type Database = {
           },
         ];
       };
+      learner_notes: {
+        Row: {
+          body: string;
+          content_id: number | null;
+          created_at: string;
+          id: number;
+          theme_id: number | null;
+          title: string;
+          updated_at: string;
+          user_id: number;
+        };
+        Insert: {
+          body?: string;
+          content_id?: number | null;
+          created_at?: string;
+          id?: number;
+          theme_id?: number | null;
+          title: string;
+          updated_at?: string;
+          user_id: number;
+        };
+        Update: {
+          body?: string;
+          content_id?: number | null;
+          created_at?: string;
+          id?: number;
+          theme_id?: number | null;
+          title?: string;
+          updated_at?: string;
+          user_id?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "learner_notes_content_id_fkey";
+            columns: ["content_id"];
+            isOneToOne: false;
+            referencedRelation: "learning_contents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "learner_notes_theme_id_fkey";
+            columns: ["theme_id"];
+            isOneToOne: false;
+            referencedRelation: "learning_themes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "learner_notes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       learning_contents: {
         Row: {
           allowed_submission_types: string;

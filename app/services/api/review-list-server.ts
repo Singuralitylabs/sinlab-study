@@ -2,6 +2,13 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
 import { buildSavedChatNoteViews, type SavedChatNoteView } from "@/app/lib/ai-chat-saved-notes";
 import {
+  buildLearnerNoteTargets,
+  buildLearnerNoteViews,
+  type LearnerNoteRow,
+  type LearnerNoteTarget,
+  type LearnerNoteView,
+} from "@/app/lib/learner-notes";
+import {
   applyPublishedNestedThemeFilters,
   type NestedThemeTree,
   orderContentsAcrossThemes,
@@ -47,15 +54,6 @@ export type ReviewListItemView = DerivedReviewItem & {
 };
 
 export type ReviewListThemeOption = { themeId: number; themeName: string };
-
-export type FreeMemoView = {
-  contentId: number;
-  contentTitle: string;
-  themeId: number;
-  themeName: string;
-  href: string;
-  memo: string;
-};
 
 /** Requirement-keyed note whose item was replaced (estimated key rename) or dropped from the list. */
 export type OrphanMemoView = {
@@ -246,7 +244,6 @@ export async function buildReviewListForUser(userId: number): Promise<{
   unovercome: ReviewListItemView[];
   overcome: ReviewListItemView[];
   orphanMemos: OrphanMemoView[];
-  freeMemos: FreeMemoView[];
   themes: ReviewListThemeOption[];
   error: PostgrestError | null;
 }> {
@@ -261,7 +258,6 @@ export async function buildReviewListForUser(userId: number): Promise<{
       unovercome: [],
       overcome: [],
       orphanMemos: [],
-      freeMemos: [],
       themes: [],
       error: reviewsResult.error ?? notesResult.error ?? contentResult.error,
     };
@@ -325,32 +321,10 @@ export async function buildReviewListForUser(userId: number): Promise<{
     return a.requirementKey.localeCompare(b.requirementKey);
   });
 
-  const freeMemos: FreeMemoView[] = [];
-  for (const note of notesResult.data) {
-    if (note.requirement_key !== null) continue;
-    if (!note.memo || note.memo.trim() === "") continue;
-    const meta = contentResult.metas.get(note.content_id);
-    if (!meta) continue;
-    freeMemos.push({
-      contentId: note.content_id,
-      contentTitle: meta.title,
-      themeId: meta.themeId,
-      themeName: meta.themeName,
-      href: meta.href,
-      memo: note.memo,
-    });
-  }
-  freeMemos.sort((a, b) => {
-    const orderA = contentResult.order.get(a.contentId) ?? Number.MAX_SAFE_INTEGER;
-    const orderB = contentResult.order.get(b.contentId) ?? Number.MAX_SAFE_INTEGER;
-    return orderA - orderB;
-  });
-
   return {
     unovercome,
     overcome,
     orphanMemos,
-    freeMemos,
     themes: listThemesInOrder(contentResult.metas),
     error: null,
   };
@@ -382,4 +356,58 @@ export async function buildSavedChatNotesForUser(userId: number): Promise<{
     notes: buildSavedChatNoteViews(data ?? [], contentResult.metas, contentResult.order),
     error: null,
   };
+}
+
+const LEARNER_NOTE_COLUMNS = "id, theme_id, content_id, title, body, created_at, updated_at";
+
+/**
+ * The learner's own notes (#607) for the 「自分のメモ」 tab, plus the theme / content choices for
+ * its add dialog. Session client + RLS (own rows only).
+ */
+export async function buildLearnerNotesForUser(userId: number): Promise<{
+  notes: LearnerNoteView[];
+  targets: LearnerNoteTarget[];
+  error: PostgrestError | null;
+}> {
+  const supabase = await createServerSupabaseClient();
+  const [{ data, error }, contentResult] = await Promise.all([
+    supabase.from("learner_notes").select(LEARNER_NOTE_COLUMNS).eq("user_id", userId),
+    fetchReviewListContentOrder(),
+  ]);
+  if (error || contentResult.error) {
+    if (error) {
+      console.error("自分のメモの取得エラー:", error.message);
+    }
+    return { notes: [], targets: [], error: error ?? contentResult.error };
+  }
+  return {
+    notes: buildLearnerNoteViews(
+      data ?? [],
+      contentResult.metas,
+      contentResult.order,
+      listThemesInOrder(contentResult.metas)
+    ),
+    targets: buildLearnerNoteTargets(contentResult.metas),
+    error: null,
+  };
+}
+
+/** The learner's notes on one content, oldest first (content detail page). */
+export async function fetchLearnerNotesForContent(
+  userId: number,
+  contentId: number
+): Promise<{ data: LearnerNoteRow[]; error: PostgrestError | null }> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("learner_notes")
+    .select(LEARNER_NOTE_COLUMNS)
+    .eq("user_id", userId)
+    .eq("content_id", contentId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) {
+    console.error("自分のメモの取得エラー:", error.message);
+    return { data: [], error };
+  }
+  return { data: data ?? [], error: null };
 }
