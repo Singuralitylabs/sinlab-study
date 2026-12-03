@@ -66,4 +66,11 @@ describe("ExerciseAnswerComparison の初期表示", () => {
     const html = render({ referenceAnswer: "const a = 1;\n\n別解: なし" });
     expect(html.match(/<pre/g)?.length).toBe(2);
   });
+
+  it("見出しが提出ファイル名と合わないときは分けず、【】の文字も残す", () => {
+    const html = render({ referenceAnswer: "【メモ】\nconst a = 1;\n【ここまで】" });
+    expect(html.match(/<pre/g)?.length).toBe(2);
+    expect(html).toContain("【メモ】");
+    expect(html).toContain("【ここまで】");
+  });
 });

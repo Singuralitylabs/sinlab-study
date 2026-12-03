@@ -191,7 +191,7 @@ export function ExerciseAnswerComparison({
             模範回答を見る
           </summary>
           <div className="border-t border-border px-4 py-3">
-            <StackedReferenceAnswer referenceAnswer={referenceAnswer} />
+            <StackedReferenceAnswer referenceAnswer={referenceAnswer} files={files} />
           </div>
         </details>
       ) : null}
@@ -203,10 +203,19 @@ export function ExerciseAnswerComparison({
 // omits it so a line scrolls inside pre.
 const STACKED_REFERENCE_PRE = cn(PRE_BASE, "max-w-full overflow-x-auto whitespace-pre-wrap");
 
-function StackedReferenceAnswer({ referenceAnswer }: { referenceAnswer: string }) {
+function StackedReferenceAnswer({
+  referenceAnswer,
+  files,
+}: {
+  referenceAnswer: string;
+  files: CodeFile[];
+}) {
   // Split per 【filename】 so a multi-file answer reads like the submission above it, file by file.
+  // Only when a heading names a submitted file: answers also use 【…】 lines as plain text markers
+  // (e.g. 【メモ】), and splitting those would drop the marker text from the answer.
   const sections = splitReferenceAnswerByFile(referenceAnswer);
-  if (!sections) {
+  const names = new Set(files.map((file) => file.filename.trim()).filter(Boolean));
+  if (!sections?.some((section) => section.filename !== null && names.has(section.filename))) {
     return <pre className={STACKED_REFERENCE_PRE}>{referenceAnswer}</pre>;
   }
   return (
