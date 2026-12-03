@@ -113,6 +113,27 @@ describe("復習リストの画面", () => {
     expect(container.textContent).toContain("要件1");
   });
 
+  it("書いたメモは「理解した」で復習済みに移っても残る", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 }))
+    );
+    await render();
+    const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+      setter?.call(textarea, "あとで見直す");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textarea.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    await act(async () => buttonByText("理解した")?.click());
+    await act(async () => buttonByText("復習済み")?.click());
+    const values = [...container.querySelectorAll("textarea")].map((t) => t.value);
+    expect(values).toContain("あとで見直す");
+  });
+
   it("保存に失敗したら移さずにエラーを出す", async () => {
     vi.stubGlobal(
       "fetch",

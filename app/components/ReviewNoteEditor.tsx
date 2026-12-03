@@ -30,12 +30,15 @@ export function ReviewNoteMemoField({
   initialMemo,
   placeholder = "一言メモ",
   className,
+  onSaved,
 }: {
   contentId: number;
   requirementKey: string | null;
   initialMemo: string | null;
   placeholder?: string;
   className?: string;
+  /** Lets a parent that re-mounts this field (tab switch) keep the saved text. */
+  onSaved?: (memo: string | null) => void;
 }) {
   const [memo, setMemo] = useState(initialMemo ?? "");
   // Compare blur against the last successful save, not mount-time props (empty → "x" → empty
@@ -69,6 +72,7 @@ export function ReviewNoteMemoField({
       return;
     }
     setLastSavedMemo(next);
+    onSaved?.(next === "" ? null : next);
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1200);
   }

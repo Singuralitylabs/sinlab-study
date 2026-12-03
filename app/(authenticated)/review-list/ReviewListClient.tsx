@@ -216,6 +216,17 @@ export function ReviewListClient({
   ]);
   const themeOptions = themes.filter((theme) => usedThemeIds.has(theme.themeId));
 
+  // Functional update: two quick changes on different items must both stick.
+  function updateOpenItem(item: ReviewListItemView, patch: Partial<ReviewListItemView>) {
+    setOpenItems((prev) =>
+      prev.map((current) =>
+        current.contentId === item.contentId && current.requirementKey === item.requirementKey
+          ? { ...current, ...patch }
+          : current
+      )
+    );
+  }
+
   async function setUnderstood(item: ReviewListItemView, next: boolean) {
     const key = `${item.contentId}:${item.requirementKey}`;
     setPending(key);
@@ -230,18 +241,10 @@ export function ReviewListClient({
       setError(result.error);
       return;
     }
-    // Functional update: two quick clicks on different items must both stick.
-    setOpenItems((prev) =>
-      prev.map((current) =>
-        current.contentId === item.contentId && current.requirementKey === item.requirementKey
-          ? {
-              ...current,
-              understood: next,
-              understoodAt: next ? new Date().toISOString() : null,
-            }
-          : current
-      )
-    );
+    updateOpenItem(item, {
+      understood: next,
+      understoodAt: next ? new Date().toISOString() : null,
+    });
   }
 
   return (
@@ -358,6 +361,7 @@ export function ReviewListClient({
                                 contentId={item.contentId}
                                 requirementKey={item.requirementKey}
                                 initialMemo={item.memo}
+                                onSaved={(memo) => updateOpenItem(item, { memo })}
                               />
                               <div className="flex flex-wrap gap-2">
                                 {segment === "open" ? (
