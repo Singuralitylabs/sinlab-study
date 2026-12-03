@@ -1,0 +1,206 @@
+"use client";
+
+import { X } from "lucide-react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { HtmlPreviewNoSSR } from "@/app/components/HtmlPreviewNoSSR";
+import {
+  resolveSubmissionPreviewDisplay,
+  SubmissionCodeBlock,
+  SubmissionFileLabel,
+  type SubmissionPreviewSource,
+} from "@/app/components/SubmissionCodeBlock";
+import {
+  type ComparisonRow,
+  pairSubmissionWithReference,
+} from "@/app/lib/reference-answer-comparison";
+import type { CodeFile } from "@/app/types";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+/**
+ * Below this the sidebar (256px) and the page's max-w-4xl leave ~330px per column, too narrow to
+ * read code, so the answer stays below the submission as before.
+ */
+export const SIDE_BY_SIDE_MEDIA_QUERY = "(min-width: 1280px)";
+
+const PRE_BASE = "rounded-lg bg-muted px-4 py-3 text-sm font-mono";
+// Side by side, both columns wrap: a horizontal scrollbar per column breaks the line-by-line
+// comparison and hides the end of long lines on one side only.
+const PRE_WRAP = cn(PRE_BASE, "max-w-full whitespace-pre-wrap wrap-anywhere");
+
+function subscribeMedia(onChange: () => void) {
+  const media = window.matchMedia(SIDE_BY_SIDE_MEDIA_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function useIsWideScreen() {
+  return useSyncExternalStore(
+    subscribeMedia,
+    () => window.matchMedia(SIDE_BY_SIDE_MEDIA_QUERY).matches,
+    // Server render and hydration use the stacked layout; it is also what a closed answer looks like.
+    () => false
+  );
+}
+
+interface ExerciseAnswerComparisonProps {
+  files: CodeFile[];
+  /** For URL submissions. */
+  url: string | null;
+  previewSource: SubmissionPreviewSource;
+  /** null hides the model answer (none set, or the learner is retrying). */
+  referenceAnswer: string | null;
+}
+
+function ColumnHeading({ children }: { children: ReactNode }) {
+  return <h3 className="mb-3 text-lg font-semibold">{children}</h3>;
+}
+
+function ReferenceLabel({ filename }: { filename: string }) {
+  return (
+    // Same height as SubmissionFileLabel (which may hold a language badge) so the code blocks line up.
+    <div className="mb-1 flex min-h-5 min-w-0 items-center text-xs font-medium text-muted-foreground">
+      <span className="min-w-0 break-all font-mono">{filename}</span>
+    </div>
+  );
+}
+
+export function ExerciseAnswerComparison({
+  files,
+  url,
+  previewSource,
+  referenceAnswer,
+}: ExerciseAnswerComparisonProps) {
+  const [open, setOpen] = useState(false);
+  const isWide = useIsWideScreen();
+
+  const submissionBody =
+    url !== null ? (
+      <p className="text-sm text-muted-foreground break-all">{url}</p>
+    ) : (
+      <SubmissionCodeBlock
+        files={files}
+        previewSource={previewSource}
+        preClassName={cn(PRE_BASE, "overflow-x-auto")}
+      />
+    );
+
+  if (!referenceAnswer || !open || !isWide) {
+    return (
+      <>
+        <div className="mb-6">
+          <ColumnHeading>提出内容</ColumnHeading>
+          {submissionBody}
+        </div>
+        {referenceAnswer && (
+          // Closed by default: some learners want to think it through before seeing the answer,
+          // so it opens only on request. The open state is shared with the side-by-side layout.
+          <details
+            className="mb-6 rounded-lg border border-border"
+            open={open}
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+          >
+            <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:text-foreground list-none flex items-center gap-2">
+              模範回答を見る
+            </summary>
+            <div className="border-t border-border px-4 py-3">
+              {/* Free text from the admin textarea. pre-wrap keeps a long sentence
+                  on the card. Submission code omits it so a line scrolls inside pre. */}
+              <pre className={cn(PRE_BASE, "max-w-full overflow-x-auto whitespace-pre-wrap")}>
+                {referenceAnswer}
+              </pre>
+            </div>
+          </details>
+        )}
+      </>
+    );
+  }
+
+  const rows = url === null ? pairSubmissionWithReference(files, referenceAnswer) : null;
+  const display = url === null ? resolveSubmissionPreviewDisplay(files, previewSource) : null;
+
+  return (
+    <section className="mb-6" aria-label="提出内容と模範回答の比較">
+      <div className="grid grid-cols-2 gap-4">
+        <ColumnHeading>提出内容</ColumnHeading>
+        <div className="flex items-start justify-between gap-2">
+          <ColumnHeading>模範回答</ColumnHeading>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="模範回答を閉じる"
+            onClick={() => setOpen(false)}
+          >
+            <X className="h-4 w-4" />
+            閉じる
+          </Button>
+        </div>
+        {rows ? (
+          <ComparisonRows rows={rows} />
+        ) : (
+          <>
+            <div className="min-w-0">
+              {url !== null ? submissionBody : <SubmissionFiles files={files} />}
+            </div>
+            <div className="min-w-0">
+              <pre className={PRE_WRAP}>{referenceAnswer}</pre>
+            </div>
+          </>
+        )}
+      </div>
+      {display && (display.preview || display.console) && (
+        <div className="mt-4">
+          <HtmlPreviewNoSSR
+            files={files}
+            collapsible
+            showPreviewFrame={display.preview}
+            showConsolePanel={display.console}
+            previewBaseHtml={previewSource.previewBaseHtml}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SubmissionFiles({ files }: { files: CodeFile[] }) {
+  // A lone unnamed file has no label in SubmissionCodeBlock either.
+  const showLabels = !(files.length === 1 && !files[0].filename);
+  return (
+    <div className="space-y-3">
+      {files.map((file, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: read-only list, filename may repeat
+        <div key={`${index}-${file.filename}`} className="min-w-0">
+          {showLabels && <SubmissionFileLabel file={file} index={index} />}
+          <pre className={PRE_WRAP}>{file.content}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ComparisonRows({ rows }: { rows: ComparisonRow[] }) {
+  return rows.map((row, rowIndex) => (
+    // Each row is one grid row, so a file and its answer start at the same height.
+    // biome-ignore lint/suspicious/noArrayIndexKey: rows are derived once from fixed props
+    <div key={rowIndex} className="col-span-2 grid grid-cols-subgrid">
+      <div className="min-w-0">
+        {row.submission && row.submissionIndex !== null && (
+          <>
+            <SubmissionFileLabel file={row.submission} index={row.submissionIndex} />
+            <pre className={PRE_WRAP}>{row.submission.content}</pre>
+          </>
+        )}
+      </div>
+      <div className="min-w-0">
+        {row.reference && (
+          <>
+            {row.reference.filename && <ReferenceLabel filename={row.reference.filename} />}
+            {row.reference.content && <pre className={PRE_WRAP}>{row.reference.content}</pre>}
+          </>
+        )}
+      </div>
+    </div>
+  ));
+}
