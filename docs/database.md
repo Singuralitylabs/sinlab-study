@@ -354,7 +354,7 @@ RLS は有効化しポリシーは作らない（`push_subscriptions` と同じ�
 
 ### 3.31 ops_alert_throttles（運用アラートの重複抑止）
 
-AIレビュー・シンラビ相談の失敗を Slack に知らせる通知（[機能設計書](./specification.md)9.5.3節）の重複抑止。`alert_key`（PK）、`last_notified_at`（最後に通知した日時）、`suppressed_count`（その後、間隔内のため送らなかった件数）。読み書きは `claim_ops_alert(p_alert_key, p_interval_seconds)` だけで行う。行がない、または最後の通知から間隔を過ぎていれば `notify = true` と抑えていた件数を返して数え直し、間隔内なら件数を1足して `notify = false` を返す。行ロックで並行する失敗のうち1つだけが送る。日次まとめは日付入りの `alert_key` で二重送信を防ぐ。行は消さない（キーの種類は機能×分類×キー種別と日付だけで、増え方は1日1行程度）。定義は `20261204090000_add_ops_alert_throttles.sql`。
+AIレビュー・シンラビ相談の失敗を Slack に知らせる通知（[機能設計書](./specification.md)9.5.3節）の重複抑止。`alert_key`（PK）、`last_notified_at`（最後に通知した日時）、`suppressed_count`（その後、間隔内のため送らなかった件数）。読み書きは `claim_ops_alert(p_alert_key, p_interval_seconds)` だけで行う。行がない、または最後の通知から間隔を過ぎていれば `notify = true` と抑えていた件数を返して数え直し、間隔内なら件数を1足して `notify = false` を返す。行ロックで並行する失敗のうち1つだけが送る。日次まとめは固定の `alert_key`（`ai_failure_daily_summary`）と12時間の間隔で二重送信を防ぐ。行は消さない（キーは機能×分類×キー種別と日次まとめの分だけで、数十行で止まる）。定義は `20261204090000_add_ops_alert_throttles.sql`。
 
 ---
 

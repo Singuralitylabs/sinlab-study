@@ -4,6 +4,7 @@ import {
   AI_FAILURE_SUMMARY_ALERT_KEY,
   AI_FAILURE_SUMMARY_INTERVAL_SECONDS,
   AI_FEATURE_LABELS,
+  AI_REVIEW_REOPENED_ERROR_MESSAGE,
   type AiAlertKind,
   type AiFeature,
   GEMINI_KEY_TYPE_LABELS,
@@ -112,7 +113,8 @@ export type AiFailureSummaryResult =
 /**
  * Counts yesterday's (JST) failed AI review and chat rows and posts one Slack message when any
  * failed. A review retried on the same submission reuses its failed row, so a row counts once, by
- * the time of its last failure (updated_at).
+ * the time of its last failure (updated_at). An admin's re-review permit also writes `failed`
+ * and is left out.
  */
 export async function runAiFailureDailySummary(
   now: Date = new Date()
@@ -131,6 +133,7 @@ export async function runAiFailureDailySummary(
         .from("ai_reviews")
         .select("id", { count: "exact", head: true })
         .eq("status", "failed")
+        .neq("error_message", AI_REVIEW_REOPENED_ERROR_MESSAGE)
         .gte("updated_at", fromIso)
         .lt("updated_at", toIso),
       supabase

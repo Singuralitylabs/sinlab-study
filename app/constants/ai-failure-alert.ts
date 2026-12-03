@@ -64,3 +64,10 @@ export const AI_FAILURE_ALERT_INTERVAL_SECONDS = 60 * 60;
 export const AI_FAILURE_SUMMARY_INTERVAL_SECONDS = 12 * 60 * 60;
 
 export const AI_FAILURE_SUMMARY_ALERT_KEY = "ai_failure_daily_summary";
+
+/**
+ * error_message that admin_reopen_ai_review() writes when it turns a completed review back into
+ * `failed` (20261024000000_ai_review_admin_reset.sql). Such a row is a re-review permit, not a
+ * Gemini failure, so the daily summary must not count it. Keep in sync with that SQL.
+ */
+export const AI_REVIEW_REOPENED_ERROR_MESSAGE = "管理者が再レビューを許可しました";

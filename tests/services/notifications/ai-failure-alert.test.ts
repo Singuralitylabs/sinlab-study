@@ -8,6 +8,7 @@ import {
   AI_FAILURE_ALERT_INTERVAL_SECONDS,
   AI_FAILURE_SUMMARY_ALERT_KEY,
   AI_FAILURE_SUMMARY_INTERVAL_SECONDS,
+  AI_REVIEW_REOPENED_ERROR_MESSAGE,
 } from "@/app/constants/ai-failure-alert";
 import { createAdminSupabaseClient } from "@/app/services/api/supabase-server";
 import {
@@ -179,6 +180,7 @@ describe("runAiFailureDailySummary", () => {
     await runAiFailureDailySummary(now);
 
     const builders = vi.mocked(client.from).mock.results.map((r) => r.value);
+    expect(builders[0].neq).toHaveBeenCalledWith("error_message", AI_REVIEW_REOPENED_ERROR_MESSAGE);
     for (const builder of builders) {
       expect(builder.eq).toHaveBeenCalledWith("status", "failed");
       expect(builder.gte).toHaveBeenCalledWith("updated_at", "2026-12-02T15:00:00.000Z");
