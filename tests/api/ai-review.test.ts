@@ -15,6 +15,7 @@ vi.mock("@/app/services/api/supabase-server");
 vi.mock("@/app/services/api/learning-server");
 vi.mock("@/app/services/api/ai-review-server");
 vi.mock("@/app/services/api/certificates-server");
+vi.mock("@/app/services/notifications/ai-failure-alert");
 vi.mock("@/app/services/api/progress-server", () => ({
   saveContentProgress: vi.fn().mockResolvedValue({ ok: true, contentWasAlreadyCompleted: false }),
 }));
@@ -46,6 +47,7 @@ import {
   createServerSupabaseClient,
 } from "@/app/services/api/supabase-server";
 import { getServerAuth } from "@/app/services/auth/server-auth";
+import { notifyAiFailure } from "@/app/services/notifications/ai-failure-alert";
 
 const reviewResult = (overrides: Partial<ReviewResult> = {}): ReviewResult => ({
   reviewJson: {
@@ -110,6 +112,7 @@ describe("POST /api/ai-review", () => {
     expect(res.status).toBe(403);
     await expect(res.json()).resolves.toEqual({ error: "アクセスが拒否されています" });
     expect(generateReview).not.toHaveBeenCalled();
+    expect(notifyAiFailure).not.toHaveBeenCalled();
   });
 
   it("active で会員用キー未設定なら503（お試し用キーがあっても使わない）", async () => {
@@ -121,6 +124,11 @@ describe("POST /api/ai-review", () => {
     expect(res.status).toBe(503);
     await expect(res.json()).resolves.toEqual({ error: "AIレビュー機能が設定されていません" });
     expect(generateReview).not.toHaveBeenCalled();
+    expect(notifyAiFailure).toHaveBeenCalledWith({
+      feature: "ai_review",
+      kind: "api_key_missing",
+      keyType: "member",
+    });
   });
 
   it("trial で会員用・お試し用キーがどちらも未設定なら503", async () => {
@@ -247,6 +255,28 @@ describe("POST /api/ai-review - Gemini呼び出し後のステータス遷移", 
       thoughtsTokens: null,
     });
     expect(updateAIReviewCompleted).not.toHaveBeenCalled();
+  });
+
+  it("生成の失敗は分類・キー種別・ステータスを通知に渡し、本文や受講生向け文言は渡さない", async () => {
+    vi.mocked(generateReview).mockRejectedValue(
+      new ReviewGenerationError(
+        "AIレビューの生成中にエラーが発生しました（コード: 400）。",
+        { promptTokens: null, completionTokens: null, thoughtsTokens: null },
+        "api_key_invalid",
+        400
+      )
+    );
+
+    const res = await POST(request() as never);
+
+    expect(res.status).toBe(502);
+    expect(notifyAiFailure).toHaveBeenCalledTimes(1);
+    expect(notifyAiFailure).toHaveBeenCalledWith({
+      feature: "ai_review",
+      kind: "api_key_invalid",
+      keyType: "member",
+      status: 400,
+    });
   });
 
   it("processing への更新に失敗したら failed にして500を返し、Gemini は呼ばない", async () => {

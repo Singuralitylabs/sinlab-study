@@ -311,3 +311,109 @@ export async function sendSlackFeedbackNotification(
 
   await postSlackWebhook(body);
 }
+
+type AiFailureNotificationParams = {
+  featureLabel: string;
+  kindLabel: string;
+  action: string;
+  keyTypeLabel: string;
+  status: number | null;
+  /** Failures of the same key held back since the previous alert; null when the count is unknown. */
+  suppressed: number | null;
+  environment: string;
+};
+
+/**
+ * Operator alert for an AI feature that stopped working for a reason someone has to fix. Carries
+ * no submission, question, user id or Gemini error body: the channel is read by non-admins, and
+ * the body can echo request details. The server log keeps the redacted cause.
+ */
+export async function sendSlackAiFailureNotification(
+  params: AiFailureNotificationParams
+): Promise<void> {
+  const body = {
+    blocks: [
+      {
+        type: "header",
+        text: { type: "plain_text", text: "⚠️ AI機能でエラーが起きています", emoji: true },
+      },
+      {
+        type: "section",
+        fields: [
+          { type: "mrkdwn", text: "*機能*" },
+          { type: "plain_text", text: params.featureLabel },
+          { type: "mrkdwn", text: "*内容*" },
+          { type: "plain_text", text: params.kindLabel },
+          { type: "mrkdwn", text: "*APIキー*" },
+          { type: "plain_text", text: params.keyTypeLabel },
+          { type: "mrkdwn", text: "*HTTPステータス*" },
+          { type: "plain_text", text: params.status === null ? "-" : String(params.status) },
+          { type: "mrkdwn", text: "*発生日時*" },
+          { type: "plain_text", text: `${formatDateTimeMinute(new Date())} (JST)` },
+          { type: "mrkdwn", text: "*環境*" },
+          { type: "plain_text", text: params.environment },
+        ],
+      },
+      {
+        type: "section",
+        text: {
+          type: "plain_text",
+          text:
+            params.suppressed === null
+              ? `${params.action}\n（重複の確認に失敗したため、そのまま送っています）`
+              : params.suppressed > 0
+                ? `${params.action}\n前回の通知のあと、同じエラーがほかに ${params.suppressed} 件ありました。`
+                : params.action,
+        },
+      },
+    ],
+  };
+
+  await postSlackWebhook(body);
+}
+
+type AiFailureSummaryNotificationParams = {
+  /** JST calendar date (YYYY-MM-DD) the counts cover. */
+  date: string;
+  reviewFailures: number;
+  chatFailures: number;
+  environment: string;
+};
+
+/** Daily count of failed AI calls of every kind, so frequent transient failures are seen too. */
+export async function sendSlackAiFailureSummaryNotification(
+  params: AiFailureSummaryNotificationParams
+): Promise<void> {
+  const body = {
+    blocks: [
+      {
+        type: "header",
+        text: { type: "plain_text", text: "📊 前日のAI機能の失敗件数", emoji: true },
+      },
+      {
+        type: "section",
+        fields: [
+          { type: "mrkdwn", text: "*対象日*" },
+          { type: "plain_text", text: `${params.date} (JST)` },
+          { type: "mrkdwn", text: "*環境*" },
+          { type: "plain_text", text: params.environment },
+          { type: "mrkdwn", text: "*AIレビュー*" },
+          { type: "plain_text", text: `${params.reviewFailures} 件` },
+          { type: "mrkdwn", text: "*シンラビに相談*" },
+          { type: "plain_text", text: `${params.chatFailures} 件` },
+        ],
+      },
+      {
+        type: "context",
+        elements: [
+          {
+            type: "plain_text",
+            text: "混雑・タイムアウトなどの一時的なエラーも含みます。原因はサーバーログで確かめてください。",
+          },
+        ],
+      },
+    ],
+  };
+
+  await postSlackWebhook(body);
+}

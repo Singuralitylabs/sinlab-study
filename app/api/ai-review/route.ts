@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { GEMINI_MAX_CODE_LENGTH } from "@/app/constants/gemini";
+import { USER_STATUS } from "@/app/constants/user";
+import { runAfterResponse } from "@/app/lib/after-response";
 import { limitedDecision } from "@/app/lib/ai-review-limits";
 import { isCodeEquivalentToStarter, parseStarterFiles } from "@/app/lib/code-file-inputs";
 import { parseGradingRubric } from "@/app/lib/grading-schema";
@@ -16,6 +18,7 @@ import {
   ReviewGenerationError,
   type ReviewSubmission,
   resolveGeminiApiKey,
+  resolveGeminiKeyType,
 } from "@/app/services/api/gemini";
 import { isContentVisible } from "@/app/services/api/learning-server";
 import { saveContentProgress } from "@/app/services/api/progress-server";
@@ -25,6 +28,7 @@ import {
   createServerSupabaseClient,
 } from "@/app/services/api/supabase-server";
 import { requireLearnerApi } from "@/app/services/auth/admin-guard";
+import { notifyAiFailure } from "@/app/services/notifications/ai-failure-alert";
 
 // Next.js route segment config is statically analyzed as literals only, so this can't be a
 // constant. generateReview() caps all attempts + retry waits at GEMINI_TOTAL_BUDGET_MS
@@ -48,6 +52,16 @@ export async function POST(request: NextRequest) {
 
     const apiKey = resolveGeminiApiKey(userStatus);
     if (!apiKey) {
+      // rejected / null get no key by design; only a learner who should have one means a missing env.
+      if (userStatus === USER_STATUS.ACTIVE || userStatus === USER_STATUS.TRIAL) {
+        await runAfterResponse(() =>
+          notifyAiFailure({
+            feature: "ai_review",
+            kind: "api_key_missing",
+            keyType: resolveGeminiKeyType(userStatus),
+          })
+        );
+      }
       return NextResponse.json({ error: "AIレビュー機能が設定されていません" }, { status: 503 });
     }
 
@@ -290,6 +304,17 @@ export async function POST(request: NextRequest) {
         errorMessage,
         geminiError instanceof ReviewGenerationError ? geminiError.usage : undefined
       );
+
+      if (geminiError instanceof ReviewGenerationError) {
+        await runAfterResponse(() =>
+          notifyAiFailure({
+            feature: "ai_review",
+            kind: geminiError.failureKind,
+            keyType: resolveGeminiKeyType(userStatus),
+            status: geminiError.failureStatus,
+          })
+        );
+      }
 
       return NextResponse.json({ error: errorMessage }, { status: 502 });
     }

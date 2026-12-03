@@ -1,6 +1,6 @@
 -- Asserts EXECUTE privileges of public functions against the real ACLs that
 -- supabase/migrations/ produce. Expected values mirror docs/database.md
--- (3.7, 3.8, 3.18, 5.2, 6.2, 6.15, 6.17, 6.18). Run with `supabase test db`.
+-- (3.7, 3.8, 3.18, 5.2, 6.2, 6.15, 6.17, 6.18, 6.23). Run with `supabase test db`.
 --
 -- service_role is asserted only where the docs name it. Functions documented as
 -- "internal" keep Supabase's default grant to service_role, which is not part of the contract.
@@ -28,6 +28,9 @@ from (
     ('public.claim_ai_chat(integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer)', 'anon', false),
     ('public.claim_ai_chat(integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer)', 'authenticated', false),
     ('public.claim_ai_chat(integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer)', 'service_role', true),
+    ('public.claim_ops_alert(text, integer)', 'anon', false),
+    ('public.claim_ops_alert(text, integer)', 'authenticated', false),
+    ('public.claim_ops_alert(text, integer)', 'service_role', true),
     ('public.claim_ai_review(integer, integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer, integer)', 'anon', false),
     ('public.claim_ai_review(integer, integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer, integer)', 'authenticated', false),
     ('public.claim_ai_review(integer, integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer, integer)', 'service_role', true),

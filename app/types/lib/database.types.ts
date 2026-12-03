@@ -888,6 +888,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      ops_alert_throttles: {
+        Row: {
+          alert_key: string;
+          last_notified_at: string;
+          suppressed_count: number;
+        };
+        Insert: {
+          alert_key: string;
+          last_notified_at: string;
+          suppressed_count?: number;
+        };
+        Update: {
+          alert_key?: string;
+          last_notified_at?: string;
+          suppressed_count?: number;
+        };
+        Relationships: [];
+      };
       playground_templates: {
         Row: {
           created_at: string;
@@ -1419,6 +1437,13 @@ export type Database = {
           p_user_id: number;
         };
         Returns: number;
+      };
+      claim_ops_alert: {
+        Args: { p_alert_key: string; p_interval_seconds: number };
+        Returns: {
+          notify: boolean;
+          suppressed: number;
+        }[];
       };
       content_requires_review_pass: {
         Args: { p_content_id: number };

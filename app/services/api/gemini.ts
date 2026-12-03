@@ -79,16 +79,42 @@ export interface ReviewResult extends TokenUsage {
 }
 
 /**
+ * Why the last Gemini call failed, from the status the chain stopped on. Only the operator-fixable
+ * kinds (key, billing, quota, removed model, malformed request) raise a Slack alert
+ * (isAlertableGeminiFailure); the rest are transient or the model's own output.
+ */
+export type GeminiFailureKind =
+  | "api_key_invalid"
+  | "permission_or_billing"
+  | "quota_exceeded"
+  | "model_not_found"
+  | "bad_request"
+  | "overloaded"
+  | "timeout"
+  | "invalid_response"
+  | "unknown";
+
+/**
  * Carries the tokens already billed so a failed review row can record them (a failed attempt is
- * still charged).
+ * still charged), plus the failure kind and HTTP status for the operator alert. The message stays
+ * the learner-facing text.
  */
 export class ReviewGenerationError extends Error {
   readonly usage: TokenUsage;
+  readonly failureKind: GeminiFailureKind;
+  readonly failureStatus: number | null;
 
-  constructor(message: string, usage: TokenUsage) {
+  constructor(
+    message: string,
+    usage: TokenUsage,
+    failureKind: GeminiFailureKind = "invalid_response",
+    failureStatus: number | null = null
+  ) {
     super(message);
     this.name = "ReviewGenerationError";
     this.usage = usage;
+    this.failureKind = failureKind;
+    this.failureStatus = failureStatus;
   }
 }
 
@@ -125,6 +151,17 @@ export function resolveGeminiApiKey(userStatus: UserStatusType | null): string |
     return process.env[GEMINI_API_KEY_TRIAL_ENV] || memberKey || undefined;
   }
   return undefined;
+}
+
+/**
+ * Which env key resolveGeminiApiKey() picks, for the operator alert only (the key itself never
+ * leaves the server). Must follow the same fallback: a trial user without GEMINI_API_KEY_TRIAL
+ * uses the member key.
+ */
+export function resolveGeminiKeyType(userStatus: UserStatusType | null): "member" | "trial" {
+  return userStatus === USER_STATUS.TRIAL && process.env[GEMINI_API_KEY_TRIAL_ENV]
+    ? "trial"
+    : "member";
 }
 
 // Applied per file in the multi-file branch too: codeFiles has no length limit at the API, and a
@@ -397,6 +434,44 @@ export function isTimeoutError(error: unknown): boolean {
   return (
     error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")
   );
+}
+
+// Gemini answers an unknown or revoked key with 400 INVALID_ARGUMENT, not 401; only the body
+// tells it apart from a malformed request.
+const INVALID_API_KEY_PATTERN = /API key not valid|API_KEY_INVALID/i;
+
+/**
+ * Maps the error the chain stopped on to a GeminiFailureKind. 402 is depleted prepaid credit and
+ * 403 a key without permission or an unpaid project (Gemini API troubleshooting guide); a 429
+ * that survived every retry and model switch is a quota, not a burst.
+ */
+export function classifyGeminiFailure(error: unknown): GeminiFailureKind {
+  if (isTimeoutError(error)) {
+    return "timeout";
+  }
+  if (!(error instanceof ApiError)) {
+    return "unknown";
+  }
+  const status = error.status;
+  if (status === 401 || (status === 400 && INVALID_API_KEY_PATTERN.test(error.message))) {
+    return "api_key_invalid";
+  }
+  if (status === 402 || status === 403) {
+    return "permission_or_billing";
+  }
+  if (status === 429) {
+    return "quota_exceeded";
+  }
+  if (status === 404) {
+    return "model_not_found";
+  }
+  if (status === 400) {
+    return "bad_request";
+  }
+  if (status >= 500) {
+    return "overloaded";
+  }
+  return "unknown";
 }
 
 export function redactApiKey(text: string, apiKey: string): string {
@@ -758,7 +833,12 @@ async function generateValidatedJson<T>({
     // (a 503 must still read as "busy"). usage keeps tokens from responses already received.
     if (!outcome.response) {
       logGeminiFailure(outcome.error, apiKey);
-      throw new ReviewGenerationError(toUserFacingErrorMessage(outcome.error), usage);
+      throw new ReviewGenerationError(
+        toUserFacingErrorMessage(outcome.error),
+        usage,
+        classifyGeminiFailure(outcome.error),
+        outcome.error instanceof ApiError ? outcome.error.status : null
+      );
     }
 
     usage = addUsage(usage, outcome.response.usageMetadata);
@@ -778,7 +858,7 @@ async function generateValidatedJson<T>({
     );
   }
 
-  throw new ReviewGenerationError(lastReason, usage);
+  throw new ReviewGenerationError(lastReason, usage, "invalid_response");
 }
 
 export function resolveScoreKind(

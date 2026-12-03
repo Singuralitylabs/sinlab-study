@@ -1260,17 +1260,19 @@ JSONボディを受け取る API Route の入力検証は [zod](https://zod.dev/
 
 ### 9.1 概要
 
-以下の3つの通知を、共通のSlack Incoming Webhook URL経由で管理者・運用者へ送る。通知先チャンネルはSlack Incoming Webhook URLの設定により決定する。
+以下の通知を、共通のSlack Incoming Webhook URL経由で管理者・運用者へ送る。通知先チャンネルはSlack Incoming Webhook URLの設定により決定する。
 
 - **新規ユーザー承認依頼通知**: 初回ログイン時にユーザーが自動登録（`status=trial`）されると送信する
 - **Stripe支払い失敗通知**（2.11節）: サブスクの請求が失敗（`invoice.payment_failed`）した際に送信する。初回失敗ではユーザーを降格せずStripe Smart Retriesに任せるため、運用者への通知のみを行う
 - **Checkout自動復旧不可通知**（2.11節、#250）: 決済済みのまま反映されなかったCheckoutを、`POST /api/stripe/checkout` が自動では反映できなかった（決済済みセッションが複数・ユーザー不一致・自アプリ以外または `auth_id` 不一致のセッション・customer/subscription欠落・Stripeの恒久的なエラー）際に送信する。該当ユーザーはアップグレードのたびに409を受け続けるため、手動対応につなげる。Webhookが自アプリのCheckout Sessionを恒久的に拒否した（`foreign` 以外の `CheckoutSessionRejection`）際にも同じ通知を送る
+- **AI機能の失敗通知**（#615）: AIレビュー・シンラビに相談が、運用者が直すべき理由（APIキーの未設定・誤り、権限・支払い、利用上限、モデル廃止、不正なリクエスト）で失敗した際に送信する。同じ種類は1時間に1回まで（9.5.3）
+- **AI機能の失敗件数の日次まとめ**（#615）: 前日（JST）の AIレビュー・シンラビに相談の失敗件数を、毎朝の Cron で1通にまとめて送る。一時的なエラー（混雑・タイムアウト）も含めて数え、0件なら送らない（9.5.3）
 
 **通知失敗時もメインフローは継続**: いずれもSlack通知の失敗は本体のフロー（ユーザー登録・リダイレクト、Webhookの200応答）に影響しない。エラーはサーバーログにのみ出力する。ただし呼び出し方は異なり、新規ユーザー通知は `await` せず発火するだけの非同期・非ブロッキング呼び出しであるのに対し、支払い失敗通知・自動復旧不可通知は `await` して待ち合わせる（関数内部で例外・HTTPエラーを捕捉して握り潰すため、待ち合わせても本体のフローを失敗させることはない）。詳細は9.5参照。
 
 ### 9.2 実装構成
 
-実装は `app/services/notifications/slack.ts`（`sendSlackNewUserNotification()` / `sendSlackPaymentFailedNotification()` / `sendSlackCheckoutRecoveryNotification()`）。呼び出し元は `app/auth/callback/route.ts`（新規ユーザー）、`app/api/stripe/webhook/route.ts`（支払い失敗・Checkout Sessionの恒久的な拒否）、`app/services/api/stripe-checkout-recovery-server.ts`（自動復旧不可。重複抑止つき）。Webhookの拒否通知はclaimを保持して再送を受けないため、重複抑止を持たない。
+実装は `app/services/notifications/slack.ts`（`sendSlackNewUserNotification()` / `sendSlackPaymentFailedNotification()` / `sendSlackCheckoutRecoveryNotification()`）。呼び出し元は `app/auth/callback/route.ts`（新規ユーザー）、`app/api/stripe/webhook/route.ts`（支払い失敗・Checkout Sessionの恒久的な拒否）、`app/services/api/stripe-checkout-recovery-server.ts`（自動復旧不可。重複抑止つき）。Webhookの拒否通知はclaimを保持して再送を受けないため、重複抑止を持たない。AI機能の失敗通知は `sendSlackAiFailureNotification()` / `sendSlackAiFailureSummaryNotification()` で、呼び出しと重複抑止は `app/services/notifications/ai-failure-alert.ts`（`notifyAiFailure()` / `runAiFailureDailySummary()`）、通知する分類・文言・間隔は `app/constants/ai-failure-alert.ts` に置く。
 
 ### 9.3 環境変数
 
@@ -1283,6 +1285,8 @@ JSONボディを受け取る API Route の入力検証は [zod](https://zod.dev/
 - **新規ユーザー承認依頼**: 表示名・メールは載せない（Slackは管理者以外も閲覧するため。本人の特定は `/admin/users` で行う）。登録日時（サーバー現在時刻を JST（`Asia/Tokyo`）で表示）、`/admin/users` への絶対URL（`NEXT_PUBLIC_APP_URL` または `request.url` の origin）
 - **Stripe支払い失敗**: ユーザーID（ミラー行の所有者 `users.id`。メールは載せない）、請求額（`invoice.amount_due` をそのまま円表示。JPYはStripeのゼロdecimal通貨のため100で割らない。複数通貨対応はスコープ外）、請求書リンク（Stripeダッシュボードの `invoices/{invoice.id}`。テストモードは `test/` 付き。公開の `hosted_invoice_url` は顧客情報が見えるため使わない）
 - **Checkout自動復旧不可**: `users.id`（特定できなければ「不明」）・理由・Checkoutセッションidのみを載せる。メールアドレス等の個人情報は載せず、運用者はこのidから状況を確認する
+- **AI機能の失敗**: 機能名・内容（分類）と対応の目安・APIキーの種別（会員用 / お試し用。キーそのものは載せない）・HTTPステータス・発生日時（JST）・環境（`NEXT_PUBLIC_APP_URL` のホスト）・前回の通知以降に抑えた件数だけを載せる。**提出内容・質問文・ユーザーID・メール・Gemini のエラー本文は載せない**（本文はリクエストの内容を含みうるため。原因はサーバーログで確かめる）
+- **AI機能の失敗件数の日次まとめ**: 対象日・環境・機能ごとの件数だけを載せる
 
 ### 9.5 処理フロー
 
@@ -1295,6 +1299,25 @@ INSERT 成功後はお試しユーザーとしてホームへ遷移する。承�
 #### 9.5.2 Stripe支払い失敗通知
 
 `POST /api/stripe/webhook` が署名検証・自アプリの請求かの判定（請求の `customer` がミラー行にあること。2.11節）・イベントのclaim（[データベース設計書](./database.md)3.10）に成功した後、`invoice.payment_failed` のハンドラが `sendSlackPaymentFailedNotification()` を呼ぶ。他のイベント種別のハンドラと同じく `await` して待ち合わせるが、関数内部で例外・HTTPエラーを捕捉して握り潰すため、Slack通知が失敗してもWebhookの200応答自体は失敗しない（9.5.1の新規ユーザー通知のような「発火して待たない」呼び出しではない）。降格は行わず、通知のみでStripe Smart Retriesに任せる。
+
+#### 9.5.3 AI機能の失敗通知・日次まとめ
+
+`gemini.ts` は、モデルの切り替え・リトライを尽くした後の失敗を `classifyGeminiFailure()` で分類し、`ReviewGenerationError` の `failureKind` / `failureStatus` に持たせる（受講生向けの文言は変えない）。`POST /api/ai-review` と `POST /api/ai-chat` は、生成に失敗したとき、またはキーが無いとき（AIレビューは会員・お試しユーザーのとき。シンラビに相談は `AI_CHAT_ENABLED` が有効なのにキーが無いとき）に、応答の後（`runAfterResponse()`）で `notifyAiFailure()` を呼ぶ。
+
+| 分類 | 条件 | 通知 |
+|:--|:--|:--|
+| `api_key_missing` | キーの環境変数が無い | する |
+| `api_key_invalid` | 400 で本文がキーの誤りを示す（`API key not valid` / `API_KEY_INVALID`）、または 401 | する |
+| `permission_or_billing` | 402（前払い残高の枯渇）・403（権限なし・未払い） | する |
+| `quota_exceeded` | リトライ・モデル切り替えを尽くしても 429 | する |
+| `model_not_found` | 404（`app/constants/gemini.ts` の更新が必要） | する |
+| `bad_request` | その他の 400 | する |
+| `overloaded` / `timeout` / `invalid_response` / `unknown` | 5xx・タイムアウト・応答の検証失敗・ネットワーク等 | しない（日次まとめで件数を見る） |
+
+- **重複抑止**: 「機能 × 分類 × キー種別」ごとに `claim_ops_alert()`（[データベース設計書](./database.md)3.31）で1時間（`AI_FAILURE_ALERT_INTERVAL_SECONDS`）に1回だけ送り、間隔内の失敗は数えて次の通知に載せる。サーバーレスのためメモリでは抑えない。確認そのものに失敗したら、件数不明のまま送る（AI機能の停止に気づけないより、重複のほうがよい）
+- **日次まとめ**: `GET /api/cron/ai-failure-summary`（Vercel Cron。毎日 UTC 23 時台 = JST 8 時台。`CRON_SECRET` 必須）が、前日（JST）0:00〜当日 0:00 に `updated_at` がある `ai_reviews` / `ai_chat_usage` の `status = 'failed'` 行を数える。同じ提出の再試行は failed 行を使い回すため、1行は最後に失敗した日に1件として数える。二重起動は同じ `claim_ops_alert()`（12時間の間隔）で1通に抑える。定期メールの送信スイッチ（`email_settings.sending_enabled`）とは独立
+- 通知の成否は受講生への応答に影響しない（`notifyAiFailure()` は例外を投げない）
+- 採点基準の下書き（管理画面）は管理者が画面でエラーを見るため対象外
 
 ### 9.6 Slack Incoming Webhook 設定手順（運用）
 
@@ -1309,6 +1332,7 @@ Slack App の **Incoming Webhooks** を有効化し、通知先チャンネル�
 | Webhook POST が 4xx / 5xx | エラーログ（ステータスコード含む）を出力し握り潰す |
 | ユーザー INSERT 失敗 | 新規ユーザー通知は送信しない（中途半端な状態を通知しない）。`/login?error=registration_failed` へリダイレクトする |
 | 支払い失敗通知自体の送信エラー | Webhookのハンドラは正常完了し、`/api/stripe/webhook` は200を返す（通知の成否はStripeへのWebhook応答に影響しない） |
+| AI機能の失敗通知の送信エラー・重複確認の失敗 | 受講生への応答（503 / 502）は変わらない。重複確認の失敗時は件数不明のまま送る |
 
 ---
 
