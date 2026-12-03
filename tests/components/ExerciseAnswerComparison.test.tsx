@@ -48,4 +48,22 @@ describe("ExerciseAnswerComparison の初期表示", () => {
     const html = render({ files: [], url: "https://example.com/app" });
     expect(html).toContain("https://example.com/app");
   });
+
+  it("上下表示でも【ファイル名】ごとにブロックを分け、見出しはファイル名のラベルにする", () => {
+    const html = render({
+      files: [
+        { filename: "page.js", language: "javascript", content: "p" },
+        { filename: "loading.js", language: "javascript", content: "l" },
+      ],
+      referenceAnswer: "【page.js】\nconst a = 1;\n\n【loading.js】\nconst b = 2;\n\n別解: なし",
+    });
+    expect(html).not.toContain("【page.js】");
+    expect(html.match(/<pre/g)?.length).toBe(4);
+    expect(html).toContain("const b = 2;\n\n別解: なし</pre>");
+  });
+
+  it("見出しのない模範回答は 1 ブロックのまま", () => {
+    const html = render({ referenceAnswer: "const a = 1;\n\n別解: なし" });
+    expect(html.match(/<pre/g)?.length).toBe(2);
+  });
 });

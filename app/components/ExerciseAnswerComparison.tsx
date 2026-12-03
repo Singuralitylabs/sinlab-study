@@ -12,6 +12,7 @@ import {
 import {
   type ComparisonRow,
   pairSubmissionWithReference,
+  splitReferenceAnswerByFile,
 } from "@/app/lib/reference-answer-comparison";
 import type { CodeFile } from "@/app/types";
 import { Button } from "@/components/ui/button";
@@ -190,15 +191,34 @@ export function ExerciseAnswerComparison({
             模範回答を見る
           </summary>
           <div className="border-t border-border px-4 py-3">
-            {/* Free text from the admin textarea. pre-wrap keeps a long sentence
-                on the card. Submission code omits it so a line scrolls inside pre. */}
-            <pre className={cn(PRE_BASE, "max-w-full overflow-x-auto whitespace-pre-wrap")}>
-              {referenceAnswer}
-            </pre>
+            <StackedReferenceAnswer referenceAnswer={referenceAnswer} />
           </div>
         </details>
       ) : null}
     </>
+  );
+}
+
+// Free text from the admin textarea. pre-wrap keeps a long sentence on the card. Submission code
+// omits it so a line scrolls inside pre.
+const STACKED_REFERENCE_PRE = cn(PRE_BASE, "max-w-full overflow-x-auto whitespace-pre-wrap");
+
+function StackedReferenceAnswer({ referenceAnswer }: { referenceAnswer: string }) {
+  // Split per 【filename】 so a multi-file answer reads like the submission above it, file by file.
+  const sections = splitReferenceAnswerByFile(referenceAnswer);
+  if (!sections) {
+    return <pre className={STACKED_REFERENCE_PRE}>{referenceAnswer}</pre>;
+  }
+  return (
+    <div className="min-w-0 space-y-3">
+      {sections.map((section, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: sections are derived once from fixed props
+        <div key={index} className="min-w-0">
+          {section.filename && <ReferenceLabel filename={section.filename} />}
+          {section.content && <pre className={STACKED_REFERENCE_PRE}>{section.content}</pre>}
+        </div>
+      ))}
+    </div>
   );
 }
 
