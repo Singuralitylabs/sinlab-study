@@ -32,6 +32,31 @@ import { requireLearnerApi } from "@/app/services/auth/admin-guard";
 // headroom for DB round trips.
 export const maxDuration = 60;
 
+/**
+ * learning_themes.ai_review_code_examples for the exercise's theme, read with the learner's client
+ * (themes are not secret). A separate query so a failure here (or the column not yet migrated)
+ * only falls back to the column default (true) instead of failing the submission lookup.
+ */
+async function readThemeCodeExamples(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  contentId: number
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("learning_contents")
+    .select("phase:learning_phases(theme:learning_themes(ai_review_code_examples))")
+    .eq("id", contentId)
+    .maybeSingle();
+  if (error) {
+    console.error("テーマのAIレビュー設定の取得エラー:", error.message);
+    return true;
+  }
+  // The generated types have no relationship metadata, so the embed is typed as an array.
+  const phase = data?.phase as unknown as {
+    theme: { ai_review_code_examples: boolean } | null;
+  } | null;
+  return phase?.theme?.ai_review_code_examples !== false;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const validation = await validateRequest(request, AiReviewRequestSchema);
@@ -56,7 +81,7 @@ export async function POST(request: NextRequest) {
     const { data: submission, error: submissionError } = await supabase
       .from("submissions")
       .select(
-        "*, content:learning_contents(id, exercise_instructions, code_language, starter_files, phase:learning_phases(theme:learning_themes(ai_review_code_examples)))"
+        "*, content:learning_contents(id, exercise_instructions, code_language, starter_files)"
       )
       .eq("id", submissionId)
       .single();
@@ -196,9 +221,7 @@ export async function POST(request: NextRequest) {
         gradingRubric: parseGradingRubric(rubricRow.grading_rubric),
         // starter_files is learner-visible (column grant); do not read it via service_role.
         starterFiles: parseStarterFiles(content.starter_files),
-        // Read with the learner's client (themes are not secret). An unreadable theme falls back
-        // to showing code hints, the column default.
-        codeExamples: content.phase?.theme?.ai_review_code_examples !== false,
+        codeExamples: await readThemeCodeExamples(supabase, content.id),
         apiKey,
       });
 
