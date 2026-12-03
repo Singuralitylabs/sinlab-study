@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HtmlPreviewNoSSR } from "@/app/components/HtmlPreviewNoSSR";
 import {
   resolveSubmissionPreviewDisplay,
@@ -73,84 +73,93 @@ export function ExerciseAnswerComparison({
 }: ExerciseAnswerComparisonProps) {
   const [open, setOpen] = useState(false);
   const isWide = useIsWideScreen();
+  const summaryRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  // Switching layouts removes the control that had focus; without moving it, focus falls back to
+  // body and the next Tab starts again from the sidebar.
+  const pendingFocus = useRef<"summary" | "close" | null>(null);
 
-  const submissionBody =
-    url !== null ? (
-      <p className="text-sm text-muted-foreground break-all">{url}</p>
-    ) : (
-      <SubmissionCodeBlock
-        files={files}
-        previewSource={previewSource}
-        preClassName={cn(PRE_BASE, "overflow-x-auto")}
-      />
-    );
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) {
+      return;
+    }
+    pendingFocus.current = null;
+    (target === "close" ? closeButtonRef.current : summaryRef.current)?.focus();
+  });
 
-  if (!referenceAnswer || !open || !isWide) {
-    return (
-      <>
-        <div className="mb-6">
-          <ColumnHeading>提出内容</ColumnHeading>
-          {submissionBody}
-        </div>
-        {referenceAnswer && (
-          // Closed by default: some learners want to think it through before seeing the answer,
-          // so it opens only on request. The open state is shared with the side-by-side layout.
-          <details
-            className="mb-6 rounded-lg border border-border"
-            open={open}
-            onToggle={(event) => setOpen(event.currentTarget.open)}
-          >
-            <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:text-foreground list-none flex items-center gap-2">
-              模範回答を見る
-            </summary>
-            <div className="border-t border-border px-4 py-3">
-              {/* Free text from the admin textarea. pre-wrap keeps a long sentence
-                  on the card. Submission code omits it so a line scrolls inside pre. */}
-              <pre className={cn(PRE_BASE, "max-w-full overflow-x-auto whitespace-pre-wrap")}>
-                {referenceAnswer}
-              </pre>
-            </div>
-          </details>
+  const sideBySide = Boolean(referenceAnswer) && open && isWide;
+  const display = url === null ? resolveSubmissionPreviewDisplay(files, previewSource) : null;
+  const hasPreview = Boolean(display && (display.preview || display.console));
+
+  let main: ReactNode;
+  if (!referenceAnswer || !sideBySide) {
+    main = (
+      <div className={hasPreview ? "mb-3" : "mb-6"}>
+        <ColumnHeading>提出内容</ColumnHeading>
+        {url !== null ? (
+          <p className="text-sm text-muted-foreground break-all">{url}</p>
+        ) : (
+          <SubmissionCodeBlock
+            files={files}
+            previewSource={previewSource}
+            preClassName={cn(PRE_BASE, "overflow-x-auto")}
+            showPreviewPanel={false}
+          />
         )}
-      </>
+      </div>
+    );
+  } else {
+    const rows = url === null ? pairSubmissionWithReference(files, referenceAnswer) : null;
+    main = (
+      <section className={hasPreview ? "mb-4" : "mb-6"} aria-label="提出内容と模範回答の比較">
+        <div className="grid grid-cols-2 gap-4">
+          <ColumnHeading>提出内容</ColumnHeading>
+          <div className="flex items-start justify-between gap-2">
+            <ColumnHeading>模範回答</ColumnHeading>
+            <Button
+              ref={closeButtonRef}
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label="模範回答を閉じる"
+              onClick={() => {
+                pendingFocus.current = "summary";
+                setOpen(false);
+              }}
+            >
+              <X className="h-4 w-4" />
+              閉じる
+            </Button>
+          </div>
+          {rows ? (
+            <ComparisonRows rows={rows} />
+          ) : (
+            <>
+              <div className="min-w-0">
+                {url !== null ? (
+                  <p className="text-sm text-muted-foreground break-all">{url}</p>
+                ) : (
+                  <SubmissionFiles files={files} />
+                )}
+              </div>
+              <div className="min-w-0">
+                <pre className={PRE_WRAP}>{referenceAnswer}</pre>
+              </div>
+            </>
+          )}
+        </div>
+      </section>
     );
   }
 
-  const rows = url === null ? pairSubmissionWithReference(files, referenceAnswer) : null;
-  const display = url === null ? resolveSubmissionPreviewDisplay(files, previewSource) : null;
-
+  // Fixed slots (main, preview, answer) so switching layouts never remounts the preview: it would
+  // collapse the learner's open result and clear the console output.
   return (
-    <section className="mb-6" aria-label="提出内容と模範回答の比較">
-      <div className="grid grid-cols-2 gap-4">
-        <ColumnHeading>提出内容</ColumnHeading>
-        <div className="flex items-start justify-between gap-2">
-          <ColumnHeading>模範回答</ColumnHeading>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label="模範回答を閉じる"
-            onClick={() => setOpen(false)}
-          >
-            <X className="h-4 w-4" />
-            閉じる
-          </Button>
-        </div>
-        {rows ? (
-          <ComparisonRows rows={rows} />
-        ) : (
-          <>
-            <div className="min-w-0">
-              {url !== null ? submissionBody : <SubmissionFiles files={files} />}
-            </div>
-            <div className="min-w-0">
-              <pre className={PRE_WRAP}>{referenceAnswer}</pre>
-            </div>
-          </>
-        )}
-      </div>
-      {display && (display.preview || display.console) && (
-        <div className="mt-4">
+    <>
+      {main}
+      <div className={hasPreview ? "mb-6" : undefined}>
+        {display && hasPreview && (
           <HtmlPreviewNoSSR
             files={files}
             collapsible
@@ -158,9 +167,38 @@ export function ExerciseAnswerComparison({
             showConsolePanel={display.console}
             previewBaseHtml={previewSource.previewBaseHtml}
           />
-        </div>
-      )}
-    </section>
+        )}
+      </div>
+      {referenceAnswer && !sideBySide ? (
+        // Closed by default: some learners want to think it through before seeing the answer,
+        // so it opens only on request. The open state is shared with the side-by-side layout.
+        <details
+          className="mb-6 rounded-lg border border-border"
+          open={open}
+          onToggle={(event) => {
+            const nextOpen = event.currentTarget.open;
+            if (nextOpen && !open) {
+              pendingFocus.current = "close";
+            }
+            setOpen(nextOpen);
+          }}
+        >
+          <summary
+            ref={summaryRef}
+            className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:text-foreground list-none flex items-center gap-2"
+          >
+            模範回答を見る
+          </summary>
+          <div className="border-t border-border px-4 py-3">
+            {/* Free text from the admin textarea. pre-wrap keeps a long sentence
+                on the card. Submission code omits it so a line scrolls inside pre. */}
+            <pre className={cn(PRE_BASE, "max-w-full overflow-x-auto whitespace-pre-wrap")}>
+              {referenceAnswer}
+            </pre>
+          </div>
+        </details>
+      ) : null}
+    </>
   );
 }
 

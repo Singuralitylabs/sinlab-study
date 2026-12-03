@@ -19,6 +19,8 @@ interface SubmissionCodeBlockProps {
   files: CodeFile[];
   preClassName?: string;
   previewSource?: SubmissionPreviewSource | null;
+  /** false when the caller draws the preview itself (to keep it mounted across layouts). */
+  showPreviewPanel?: boolean;
 }
 
 /** Preview/console flags for submitted files, from the exercise settings when they are known. */
@@ -58,6 +60,7 @@ export function SubmissionCodeBlock({
   files,
   preClassName,
   previewSource,
+  showPreviewPanel = true,
 }: SubmissionCodeBlockProps) {
   if (files.length === 0) {
     return null;
@@ -78,7 +81,7 @@ export function SubmissionCodeBlock({
           <pre className={cn("max-w-full overflow-x-auto", preClassName)}>{file.content}</pre>
         </div>
       ))}
-      {(display.preview || display.console) && (
+      {showPreviewPanel && (display.preview || display.console) && (
         <HtmlPreviewNoSSR
           files={files}
           collapsible
