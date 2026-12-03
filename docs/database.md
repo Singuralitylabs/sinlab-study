@@ -354,6 +354,7 @@ RLS は有効化しポリシーは作らない（`push_subscriptions` と同じ�
 - `title`（1〜80 文字。CHECK）、`body`（2,000 文字まで。既定 `''`）、`created_at` / `updated_at`（トリガー）
 - 作成後に変えられるのは `title` / `body` だけ（`authenticated` の UPDATE は列単位で GRANT）
 - 作成時に、`review_notes` の `requirement_key IS NULL` で本文のある行を、タイトル「学習メモ」・テーマはコンテンツの属するテーマとして複写する（`20261203090000_add_learner_notes.sql`）。元の行は消さないため破壊的変更ではない
+- リリース手順: migration を当ててからデプロイまでの間に旧画面で書かれた学習メモは、複写から漏れる。デプロイの後に、同じ migration ファイルの末尾の INSERT（「copy existing free memos」以下）を SQL Editor でもう一度実行して拾う。`NOT EXISTS` で同じ本文は二重に入らない。間に旧画面で書き換えたメモは、別のメモとしてもう1件入る（消えはしない）
 - RLS は 6.23 節
 
 ### 3.30 playground_templates（コードを試す のひな形）

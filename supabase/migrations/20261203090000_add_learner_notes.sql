@@ -84,6 +84,8 @@ GRANT UPDATE (title, body) ON public.learner_notes TO authenticated;
 -- ---------- copy existing free memos ----------
 
 -- Runs as the migration owner (RLS bypassed). Only non-blank memos on contents that still exist.
+-- The NOT EXISTS makes it safe to run again after deploy, to pick up memos written on the old screen
+-- between this migration and the deploy (release steps: docs/database.md 3.31).
 INSERT INTO public.learner_notes (user_id, theme_id, content_id, title, body, created_at, updated_at)
 SELECT rn.user_id, lp.theme_id, rn.content_id, '学習メモ', rn.memo, rn.created_at, rn.updated_at
 FROM public.review_notes rn
@@ -91,4 +93,12 @@ INNER JOIN public.learning_contents lc ON lc.id = rn.content_id
 INNER JOIN public.learning_phases lp ON lp.id = lc.phase_id
 WHERE rn.requirement_key IS NULL
   AND rn.memo IS NOT NULL
-  AND btrim(rn.memo) <> '';
+  AND btrim(rn.memo) <> ''
+  AND NOT EXISTS (
+    SELECT 1
+    FROM public.learner_notes ln
+    WHERE ln.user_id = rn.user_id
+      AND ln.content_id = rn.content_id
+      AND ln.title = '学習メモ'
+      AND ln.body = rn.memo
+  );

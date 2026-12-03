@@ -191,44 +191,6 @@ export function ReviewListClient({
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const itemMatches = (item: ReviewListItemView) =>
-    matches(
-      item,
-      [item.contentTitle, item.requirementName, item.comment, item.memo, item.themeName],
-      normalizedQuery,
-      themeFilter
-    );
-
-  const toReview = openItems.filter((item) => !item.understood);
-  const understood = openItems.filter((item) => item.understood);
-  const segmentItems = segment === "open" ? toReview : segment === "done" ? understood : overcome;
-  const visibleSegmentItems = segmentItems.filter(itemMatches);
-  const visibleOrphans = orphanMemos.filter((orphan) =>
-    matches(
-      orphan,
-      [orphan.contentTitle, orphan.requirementName, orphan.memo, orphan.themeName],
-      normalizedQuery,
-      themeFilter
-    )
-  );
-  const visibleOwnNotes = ownNotes.filter((note) =>
-    matches(
-      note,
-      [note.contentTitle, note.title, note.body, note.themeName],
-      normalizedQuery,
-      themeFilter
-    )
-  );
-  const visibleChatNotes = chatNotes.filter((note) =>
-    matches(
-      note,
-      [note.contentTitle, note.question, note.answer, note.themeName],
-      normalizedQuery,
-      themeFilter
-    )
-  );
-
   // Only themes that hold at least one record, so the filter never offers an empty choice.
   const usedThemeIds = new Set<number>([
     ...openItems.map((item) => item.themeId),
@@ -240,6 +202,51 @@ export function ReviewListClient({
   const themeOptions = themes.filter((theme) => usedThemeIds.has(theme.themeId));
   const hasOtherNotes = ownNotes.some((note) => note.themeId === null);
   const filterChoices = themeOptions.length + (hasOtherNotes ? 1 : 0);
+  // A stored choice that is no longer offered (its last record was deleted) would hide everything
+  // behind a select that cannot show it, so fall back to all themes.
+  const themeFilterOffered =
+    themeFilter === OTHER_THEME_FILTER
+      ? hasOtherNotes
+      : themeOptions.some((theme) => String(theme.themeId) === themeFilter);
+  const activeThemeFilter = filterChoices > 1 && themeFilterOffered ? themeFilter : "";
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const itemMatches = (item: ReviewListItemView) =>
+    matches(
+      item,
+      [item.contentTitle, item.requirementName, item.comment, item.memo, item.themeName],
+      normalizedQuery,
+      activeThemeFilter
+    );
+
+  const toReview = openItems.filter((item) => !item.understood);
+  const understood = openItems.filter((item) => item.understood);
+  const segmentItems = segment === "open" ? toReview : segment === "done" ? understood : overcome;
+  const visibleSegmentItems = segmentItems.filter(itemMatches);
+  const visibleOrphans = orphanMemos.filter((orphan) =>
+    matches(
+      orphan,
+      [orphan.contentTitle, orphan.requirementName, orphan.memo, orphan.themeName],
+      normalizedQuery,
+      activeThemeFilter
+    )
+  );
+  const visibleOwnNotes = ownNotes.filter((note) =>
+    matches(
+      note,
+      [note.contentTitle, note.title, note.body, note.themeName],
+      normalizedQuery,
+      activeThemeFilter
+    )
+  );
+  const visibleChatNotes = chatNotes.filter((note) =>
+    matches(
+      note,
+      [note.contentTitle, note.question, note.answer, note.themeName],
+      normalizedQuery,
+      activeThemeFilter
+    )
+  );
 
   function saveOwnNote(row: Parameters<typeof learnerNoteViewFromRow>[0]) {
     const view = learnerNoteViewFromRow(row, learnerNotes.targets);
@@ -304,7 +311,7 @@ export function ReviewListClient({
         </div>
         {filterChoices > 1 && (
           <select
-            value={themeFilter}
+            value={activeThemeFilter}
             onChange={(event) => setThemeFilter(event.target.value)}
             aria-label="テーマで絞り込む"
             className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
@@ -493,7 +500,9 @@ export function ReviewListClient({
             notes={visibleOwnNotes}
             targets={learnerNotes.targets}
             defaultThemeId={
-              themeFilter === "" || themeFilter === OTHER_THEME_FILTER ? null : Number(themeFilter)
+              activeThemeFilter === "" || activeThemeFilter === OTHER_THEME_FILTER
+                ? null
+                : Number(activeThemeFilter)
             }
             emptyState={
               <EmptyState {...(ownNotes.length === 0 ? EMPTY_MESSAGES.memo : NO_MATCH)} />

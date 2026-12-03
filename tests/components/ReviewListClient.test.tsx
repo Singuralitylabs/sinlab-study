@@ -208,6 +208,26 @@ describe("復習リストの画面", () => {
     expect(container.textContent).toContain("自分のメモ（1）");
   });
 
+  it("その他で絞り込んだまま最後のその他のメモを消すと、すべてのテーマに戻る", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 }))
+    );
+    await render({ initialTab: "memo" });
+    const select = () => container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      select().value = "other";
+      select().dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(container.textContent).not.toContain("自分で書いたメモ");
+    await act(async () => {
+      (container.querySelector('button[aria-label="削除"]') as HTMLElement).click();
+    });
+    expect(container.textContent).not.toContain("勉強の進め方");
+    expect(container.textContent).toContain("自分で書いたメモ");
+    expect(select().value).toBe("");
+  });
+
   it("シンラビのタブが無いときに chat を指定されたら、AIレビューの指摘を開く", async () => {
     await render({ initialTab: "chat" });
     expect(container.textContent).toContain("要件1");

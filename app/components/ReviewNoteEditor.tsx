@@ -104,6 +104,9 @@ export function ReviewNoteMemoField({
             <button
               type="button"
               className="underline-offset-2 hover:text-foreground hover:underline"
+              // Keep focus in the textarea: its blur would save the typed text first and remove
+              // this button before the click lands.
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 setMemo("");
                 void save("");
