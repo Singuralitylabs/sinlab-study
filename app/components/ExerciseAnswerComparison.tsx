@@ -1,7 +1,15 @@
 "use client";
 
-import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BookOpenCheck, X } from "lucide-react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { HtmlPreviewNoSSR } from "@/app/components/HtmlPreviewNoSSR";
 import {
   resolveSubmissionPreviewDisplay,
@@ -24,6 +32,10 @@ import { cn } from "@/lib/utils";
  * read code, so the answer stays below the submission as before.
  */
 export const SIDE_BY_SIDE_MEDIA_QUERY = "(min-width: 1280px)";
+// Tailwind's xl is the same 1280px. The heading button is shown by CSS rather than by isWide so the
+// server render and hydration already have it on wide screens instead of popping in afterwards.
+const WIDE_ONLY = "hidden xl:inline-flex";
+const OPEN_HINT = "自分で考えてから開くのがおすすめです";
 
 const PRE_BASE = "rounded-lg bg-muted px-4 py-3 text-sm font-mono";
 // Side by side, both columns wrap: a horizontal scrollbar per column breaks the line-by-line
@@ -58,6 +70,54 @@ function ColumnHeading({ children }: { children: ReactNode }) {
   return <h3 className="mb-3 text-lg font-semibold">{children}</h3>;
 }
 
+function OpenAnswerButton({
+  buttonRef,
+  controls,
+  onOpen,
+}: {
+  buttonRef: Ref<HTMLButtonElement>;
+  controls: string;
+  onOpen: () => void;
+}) {
+  return (
+    <Button
+      ref={buttonRef}
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-expanded={false}
+      aria-controls={controls}
+      className="border-primary/50 text-primary hover:text-primary"
+      onClick={onOpen}
+    >
+      <BookOpenCheck className="h-4 w-4" />
+      模範回答を見る
+    </Button>
+  );
+}
+
+function CloseAnswerButton({
+  buttonRef,
+  onClose,
+}: {
+  buttonRef: Ref<HTMLButtonElement>;
+  onClose: () => void;
+}) {
+  return (
+    <Button
+      ref={buttonRef}
+      type="button"
+      variant="ghost"
+      size="sm"
+      aria-label="模範回答を閉じる"
+      onClick={onClose}
+    >
+      <X className="h-4 w-4" />
+      閉じる
+    </Button>
+  );
+}
+
 function ReferenceLabel({ filename }: { filename: string }) {
   return (
     // Same height as SubmissionFileLabel (which may hold a language badge) so the code blocks line up.
@@ -75,11 +135,13 @@ export function ExerciseAnswerComparison({
 }: ExerciseAnswerComparisonProps) {
   const [open, setOpen] = useState(false);
   const isWide = useIsWideScreen();
-  const summaryRef = useRef<HTMLElement>(null);
+  const answerId = useId();
+  const headingOpenRef = useRef<HTMLButtonElement>(null);
+  const bottomOpenRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  // Switching layouts removes the control that had focus; without moving it, focus falls back to
+  // Opening and closing remove the button that had focus; without moving it, focus falls back to
   // body and the next Tab starts again from the sidebar.
-  const pendingFocus = useRef<"summary" | "close" | null>(null);
+  const pendingFocus = useRef<"opener" | "close" | null>(null);
 
   useEffect(() => {
     const target = pendingFocus.current;
@@ -87,8 +149,23 @@ export function ExerciseAnswerComparison({
       return;
     }
     pendingFocus.current = null;
-    (target === "close" ? closeButtonRef.current : summaryRef.current)?.focus();
+    if (target === "close") {
+      closeButtonRef.current?.focus();
+      return;
+    }
+    // Only one of the two open buttons is displayed at a time (by CSS), and focusing a
+    // display:none element does nothing.
+    (isWide ? headingOpenRef : bottomOpenRef).current?.focus();
   });
+
+  const openAnswer = () => {
+    pendingFocus.current = "close";
+    setOpen(true);
+  };
+  const closeAnswer = () => {
+    pendingFocus.current = "opener";
+    setOpen(false);
+  };
 
   const sideBySide = Boolean(referenceAnswer) && open && isWide;
   const display = url === null ? resolveSubmissionPreviewDisplay(files, previewSource) : null;
@@ -98,7 +175,24 @@ export function ExerciseAnswerComparison({
   if (!referenceAnswer || !sideBySide) {
     main = (
       <div className={hasPreview ? "mb-3" : "mb-6"}>
-        <ColumnHeading>提出内容</ColumnHeading>
+        {referenceAnswer && !open ? (
+          // On wide screens the answer opens in a column to the right of the submission, so the
+          // button sits where that column will be; the close button then takes the same spot.
+          // It is the only open button there: a second one below the code confused learners.
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-lg font-semibold">提出内容</h3>
+            <div className={cn(WIDE_ONLY, "items-center gap-3")}>
+              <p className="text-xs text-muted-foreground">{OPEN_HINT}</p>
+              <OpenAnswerButton
+                buttonRef={headingOpenRef}
+                controls={answerId}
+                onOpen={openAnswer}
+              />
+            </div>
+          </div>
+        ) : (
+          <ColumnHeading>提出内容</ColumnHeading>
+        )}
         {url !== null ? (
           <p className="text-sm text-muted-foreground break-all">{url}</p>
         ) : (
@@ -127,37 +221,17 @@ export function ExerciseAnswerComparison({
       (diff) => diff && (diff.submission.includes(true) || diff.reference.includes(true))
     );
     main = (
-      <section className={hasPreview ? "mb-4" : "mb-6"} aria-label="提出内容と模範回答の比較">
+      <section
+        id={answerId}
+        className={hasPreview ? "mb-4" : "mb-6"}
+        aria-label="提出内容と模範回答の比較"
+      >
         <div className="grid grid-cols-2 gap-4">
           <ColumnHeading>提出内容</ColumnHeading>
           <div className="flex items-start justify-between gap-2">
             <ColumnHeading>模範回答</ColumnHeading>
-            <Button
-              ref={closeButtonRef}
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label="模範回答を閉じる"
-              onClick={() => {
-                pendingFocus.current = "summary";
-                setOpen(false);
-              }}
-            >
-              <X className="h-4 w-4" />
-              閉じる
-            </Button>
+            <CloseAnswerButton buttonRef={closeButtonRef} onClose={closeAnswer} />
           </div>
-          {hasMarks && (
-            // Lines can differ in a correct answer (another valid way to write it), so the colour
-            // must not read as "wrong".
-            <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
-              <span
-                aria-hidden="true"
-                className={cn("mr-1.5 inline-block h-3 w-3 rounded-sm align-middle", MARK_CLASS)}
-              />
-              色の付いた行は、模範回答と違うところです。違っていても正解のことがあります。
-            </p>
-          )}
           {rows ? (
             <ComparisonRows rows={rows} diffs={rowDiffs ?? []} />
           ) : url !== null ? (
@@ -171,6 +245,17 @@ export function ExerciseAnswerComparison({
             </>
           ) : (
             <WholeAnswerRow files={files} referenceAnswer={referenceAnswer} diff={wholeDiff} />
+          )}
+          {hasMarks && (
+            // Lines can differ in a correct answer (another valid way to write it), so the colour
+            // must not read as "wrong". Placed under the code it explains, not under the headings.
+            <p className="col-span-2 -mt-1 text-xs text-muted-foreground">
+              <span
+                aria-hidden="true"
+                className={cn("mr-1.5 inline-block h-3 w-3 rounded-sm align-middle", MARK_CLASS)}
+              />
+              色の付いた行は、模範回答と違うところです。違っていても正解のことがあります。
+            </p>
           )}
         </div>
       </section>
@@ -196,27 +281,29 @@ export function ExerciseAnswerComparison({
       {referenceAnswer && !sideBySide ? (
         // Closed by default: some learners want to think it through before seeing the answer,
         // so it opens only on request. The open state is shared with the side-by-side layout.
-        <details
-          className="mb-6 rounded-lg border border-border"
-          open={open}
-          onToggle={(event) => {
-            const nextOpen = event.currentTarget.open;
-            if (nextOpen && !open) {
-              pendingFocus.current = "close";
-            }
-            setOpen(nextOpen);
-          }}
-        >
-          <summary
-            ref={summaryRef}
-            className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:text-foreground list-none flex items-center gap-2"
+        // Below 1280px the answer opens here, so the open button sits here instead of the heading.
+        <div className={cn("mb-6", !open && "xl:mb-0")}>
+          {!open && (
+            <div className="flex flex-col items-start gap-1.5 xl:hidden">
+              <OpenAnswerButton buttonRef={bottomOpenRef} controls={answerId} onOpen={openAnswer} />
+              <p className="text-xs text-muted-foreground">{OPEN_HINT}</p>
+            </div>
+          )}
+          <section
+            id={answerId}
+            hidden={!open}
+            aria-label="模範回答"
+            className="rounded-lg border border-border"
           >
-            模範回答を見る
-          </summary>
-          <div className="border-t border-border px-4 py-3">
-            <StackedReferenceAnswer referenceAnswer={referenceAnswer} files={files} />
-          </div>
-        </details>
+            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
+              <h3 className="text-lg font-semibold">模範回答</h3>
+              <CloseAnswerButton buttonRef={closeButtonRef} onClose={closeAnswer} />
+            </div>
+            <div className="px-4 py-3">
+              <StackedReferenceAnswer referenceAnswer={referenceAnswer} files={files} />
+            </div>
+          </section>
+        </div>
       ) : null}
     </>
   );
