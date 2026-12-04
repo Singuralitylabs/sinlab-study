@@ -679,11 +679,17 @@ export function ReviewListClient({
             initialQuestion={chat.question}
             initialTurns={chat.turns}
             embedded={{
+              contentTitle: chat.meta.title,
               open: chatOpen,
               onOpenChange: setChatOpen,
               onSaved: addSavedNote,
               onUnsavedChange: onChatUnsavedChange,
-              onShowSaved: () => setTab("chat"),
+              // Closed too: on a phone the sheet would hide the tab it just switched to. The
+              // conversation stays and comes back with the same item's button.
+              onShowSaved: () => {
+                setTab("chat");
+                setChatOpen(false);
+              },
             }}
           />
         )}

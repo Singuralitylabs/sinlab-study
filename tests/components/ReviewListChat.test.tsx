@@ -172,6 +172,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     expect(container.textContent).toContain("シンラビに聞いたこと（2）");
     // The 「入ったよ」 link switches the tab here instead of reloading the page.
     await act(async () => buttonByText("「シンラビに聞いたこと」")?.click());
+    expect(panel()).toBeNull();
     expect(container.textContent).toContain("新しい回答");
   });
 
@@ -195,6 +196,26 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     await act(async () => askButtons()[1].click());
     expect(panel()?.textContent).not.toContain("新しい回答");
     expect(panel()?.querySelector("textarea")?.value).toContain("要件3");
+  });
+
+  it("答えを待っている質問があるときも、別の項目に替える前に確かめる。パネルに項目名を出す", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await render();
+    await act(async () => buttonByText("シンラビに聞く")?.click());
+    expect(panel()?.textContent).toContain("演習1");
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === "/api/ai-chat" && init?.method === "POST"
+        ? new Promise<Response>(() => {})
+        : new Response(JSON.stringify({ usage: { remaining: 10, limit: 20, period: "daily" } }))
+    );
+    await sendQuestion();
+    expect(panel()?.textContent).toContain("考え中");
+    const askButtons = [...container.querySelectorAll("button")].filter((b) =>
+      b.textContent?.includes("シンラビに聞く")
+    );
+    await act(async () => askButtons[1].click());
+    expect(confirm).toHaveBeenCalledTimes(1);
   });
 
   it("同じ項目を開き直すと会話はそのまま。保存済みなら確かめずに入れ替える", async () => {

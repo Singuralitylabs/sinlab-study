@@ -43,6 +43,8 @@ interface AiChatPanelProps {
    * and closing only hides it (the conversation stays until the page swaps it for another item's).
    */
   embedded?: {
+    /** The list holds several contents, so the panel says which one it is about. */
+    contentTitle: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     /** A saved answer / conversation, so the list shows it without a reload. */
@@ -276,7 +278,11 @@ export function AiChatPanel({
     conversationSaveState === "saved" && conversationSavedAt === answeredCount;
   const unsaved =
     !conversationSaved &&
-    turns.some((turn) => !turn.restored && turn.answer !== null && saveStates[turn.id] !== "saved");
+    // A question still waiting for its answer counts too: switching away would throw away the
+    // answer it already used a chat for.
+    turns.some(
+      (turn) => !turn.restored && (turn.answer === null || saveStates[turn.id] !== "saved")
+    );
   const onUnsavedChange = embedded?.onUnsavedChange;
   useEffect(() => {
     onUnsavedChange?.(unsaved);
@@ -344,6 +350,9 @@ export function AiChatPanel({
             <Mascot thinking={false} size="md" />
             <div className="min-w-0 flex-1">
               <h2 className="text-base font-semibold">シンラビに相談</h2>
+              {embedded && (
+                <p className="truncate text-xs text-muted-foreground">{embedded.contentTitle}</p>
+              )}
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 {usage ? formatChatRemaining(usage) : " "}
               </p>
@@ -371,9 +380,11 @@ export function AiChatPanel({
           </header>
 
           <p className="border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-            {canSave
-              ? "画面を移ると会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
-              : "画面を移ると会話は消えます"}
+            {embedded
+              ? "画面を移るか、別の項目のチャットを開くと会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
+              : canSave
+                ? "画面を移ると会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
+                : "画面を移ると会話は消えます"}
           </p>
 
           <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
