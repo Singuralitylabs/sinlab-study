@@ -11,7 +11,7 @@ import { USER_STATUS } from "@/app/constants/user";
 import { isCertificateEligible } from "@/app/lib/certificate";
 import { resolveContinueLearning } from "@/app/lib/continue-learning";
 import { formatDate } from "@/app/lib/format-date";
-import { buildUnderstoodAtByKey, countVisibleToReview } from "@/app/lib/review-list";
+import { buildReviewNoteStateByKey, countVisibleToReview } from "@/app/lib/review-list";
 import { splitThemesByActivity } from "@/app/lib/theme-progress";
 import { shouldShowTrialNextStep } from "@/app/lib/trial-upgrade";
 import { isWebPushConfigured, webPushPublicKey } from "@/app/lib/web-push-config";
@@ -24,6 +24,7 @@ import {
   fetchOnboardingStatus,
 } from "@/app/services/api/onboarding-server";
 import {
+  fetchReviewListManualStatusSince,
   fetchReviewListSourceReviews,
   fetchReviewNotes,
 } from "@/app/services/api/review-list-server";
@@ -77,6 +78,7 @@ export default async function HomePage() {
     reviewsResult,
     reviewNotesResult,
     displayNameResult,
+    manualStatusSince,
   ] = await Promise.all([
     fetchHomeLearningData(userId),
     isMember ? fetchOnboardingStatus(userId) : Promise.resolve({ data: null, error: null }),
@@ -90,15 +92,18 @@ export default async function HomePage() {
       : Promise.resolve({ data: [], error: null }),
     showReviewList ? fetchReviewNotes(userId) : Promise.resolve({ data: [], error: null }),
     fetchUserDisplayName(userId),
+    showReviewList ? fetchReviewListManualStatusSince() : Promise.resolve(""),
   ]);
   const visibleContentIds = new Set(homeLearning?.orderedContents.map((c) => c.id) ?? []);
-  // A notes read failure only loses 「理解した」, so count every open item rather than hide the line.
+  // A notes read failure only loses the learner's choices, so count with none rather than hide the
+  // line.
   const unovercomeReviewCount =
     showReviewList && !reviewsResult.error
       ? countVisibleToReview(
           reviewsResult.data,
           visibleContentIds,
-          buildUnderstoodAtByKey(reviewNotesResult.data)
+          buildReviewNoteStateByKey(reviewNotesResult.data),
+          manualStatusSince
         )
       : 0;
   const unreadAnnouncements = (announcementsResult.data ?? [])

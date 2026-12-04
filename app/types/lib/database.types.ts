@@ -1134,6 +1134,7 @@ export type Database = {
           created_at: string;
           id: number;
           memo: string | null;
+          reopened_at: string | null;
           requirement_key: string | null;
           understood_at: string | null;
           updated_at: string;
@@ -1144,6 +1145,7 @@ export type Database = {
           created_at?: string;
           id?: number;
           memo?: string | null;
+          reopened_at?: string | null;
           requirement_key?: string | null;
           understood_at?: string | null;
           updated_at?: string;
@@ -1154,6 +1156,7 @@ export type Database = {
           created_at?: string;
           id?: number;
           memo?: string | null;
+          reopened_at?: string | null;
           requirement_key?: string | null;
           understood_at?: string | null;
           updated_at?: string;
@@ -1592,6 +1595,7 @@ export type Database = {
         Args: { p_content_id: number; p_questions: Json };
         Returns: undefined;
       };
+      review_list_manual_status_since: { Args: never; Returns: string };
     };
     Enums: {
       [_ in never]: never;

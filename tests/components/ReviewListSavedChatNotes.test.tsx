@@ -60,8 +60,7 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     await act(async () => {
       root.render(
         <ReviewListClient
-          unovercome={[]}
-          overcome={[]}
+          items={[]}
           orphanMemos={[]}
           savedChatNotes={{ notes: [note(1), note(2), note(3)], loadFailed: false }}
         />
@@ -104,8 +103,7 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     await act(async () => {
       root.render(
         <ReviewListClient
-          unovercome={[]}
-          overcome={[]}
+          items={[]}
           orphanMemos={[]}
           savedChatNotes={{
             notes: [{ ...note(1), followUps: [{ question: "追加の質問", answer: "追加の回答" }] }],
@@ -149,8 +147,7 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     await act(async () => {
       root.render(
         <ReviewListClient
-          unovercome={[]}
-          overcome={[]}
+          items={[]}
           orphanMemos={[]}
           savedChatNotes={{ notes: [note(1)], loadFailed: false }}
           initialTab="chat"

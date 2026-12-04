@@ -27,10 +27,10 @@ import { LearnerNotesList } from "./LearnerNotesList";
 import { SavedChatNotesList } from "./SavedChatNotesList";
 
 export type ReviewListTab = "ai" | "memo" | "chat";
-type AiSegment = "open" | "done" | "overcome";
+type AiSegment = "open" | "done";
 
 const TAB_DESCRIPTIONS: Record<ReviewListTab, string> = {
-  ai: "演習のAIレビューで足りなかった要件が、提出のたびに自動で入ります。",
+  ai: "演習のAIレビューで足りなかった要件が、提出のたびに自動で入ります。要復習と復習済みは、自分のボタンでだけ移ります。",
   memo: "自分で書き残したメモです。ここの「メモを追加」か、記事・スライド・演習の画面の「復習リストに追加」から増やせます。",
   chat: "シンラビの回答のうち、「復習リストに残す」で保存したものです。",
 };
@@ -43,10 +43,6 @@ const EMPTY_MESSAGES: Record<AiSegment | "memo" | "chat", { title: string; body:
   done: {
     title: "復習済みの指摘はまだありません",
     body: "要復習の指摘を見直して分かったら、「理解した」を押すとここへ移ります。",
-  },
-  overcome: {
-    title: "克服済みの指摘はまだありません",
-    body: "再提出してAIレビューでその要件が達成になると、ここへ移ります。",
   },
   memo: {
     title: "自分のメモはまだありません",
@@ -160,8 +156,7 @@ function SegmentButton({
 }
 
 export function ReviewListClient({
-  unovercome,
-  overcome,
+  items,
   orphanMemos,
   learnerNotes = { notes: [], targets: [], loadFailed: false },
   savedChatNotes,
@@ -169,8 +164,7 @@ export function ReviewListClient({
   themes = [],
   initialTab = "ai",
 }: {
-  unovercome: ReviewListItemView[];
-  overcome: ReviewListItemView[];
+  items: ReviewListItemView[];
   orphanMemos: OrphanMemoView[];
   learnerNotes?: { notes: LearnerNoteView[]; targets: LearnerNoteTarget[]; loadFailed: boolean };
   /** null hides the tab (chat off and nothing saved). */
@@ -188,7 +182,7 @@ export function ReviewListClient({
   const [themeFilter, setThemeFilter] = useState("");
   // Owned here (not in the tab bodies): bodies unmount on a tab switch, and a moved or deleted item
   // must stay moved or deleted when the learner comes back.
-  const [openItems, setOpenItems] = useState(unovercome);
+  const [openItems, setOpenItems] = useState(items);
   const [chatNotes, setChatNotes] = useState(savedChatNotes?.notes ?? []);
   const [ownNotes, setOwnNotes] = useState(learnerNotes.notes);
   const [pending, setPending] = useState<string | null>(null);
@@ -197,7 +191,6 @@ export function ReviewListClient({
   // Only themes that hold at least one record, so the filter never offers an empty choice.
   const usedThemeIds = new Set<number>([
     ...openItems.map((item) => item.themeId),
-    ...overcome.map((item) => item.themeId),
     ...orphanMemos.map((orphan) => orphan.themeId),
     ...ownNotes.flatMap((note) => (note.themeId === null ? [] : [note.themeId])),
     ...chatNotes.map((note) => note.themeId),
@@ -222,9 +215,9 @@ export function ReviewListClient({
       activeThemeFilter
     );
 
-  const toReview = openItems.filter((item) => !item.understood);
-  const understood = openItems.filter((item) => item.understood);
-  const segmentItems = segment === "open" ? toReview : segment === "done" ? understood : overcome;
+  const toReview = openItems.filter((item) => !item.reviewed);
+  const reviewed = openItems.filter((item) => item.reviewed);
+  const segmentItems = segment === "open" ? toReview : reviewed;
   const visibleSegmentItems = segmentItems.filter(itemMatches);
   const visibleOrphans = orphanMemos.filter((orphan) =>
     matches(
@@ -296,10 +289,8 @@ export function ReviewListClient({
       setError(result.error);
       return;
     }
-    updateOpenItem(item, {
-      understood: next,
-      understoodAt: next ? new Date().toISOString() : null,
-    });
+    // The learner just decided, so 「また指摘されました」 no longer applies either way.
+    updateOpenItem(item, { reviewed: next, flaggedAgain: false });
   }
 
   return (
@@ -366,15 +357,12 @@ export function ReviewListClient({
 
       {tab === "ai" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-3 gap-0.5 rounded-lg border border-border p-1 sm:inline-flex sm:rounded-full">
+          <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-border p-1 sm:inline-flex sm:rounded-full">
             <SegmentButton active={segment === "open"} onClick={() => setSegment("open")}>
               要復習（{toReview.length}）
             </SegmentButton>
             <SegmentButton active={segment === "done"} onClick={() => setSegment("done")}>
-              復習済み（{understood.length}）
-            </SegmentButton>
-            <SegmentButton active={segment === "overcome"} onClick={() => setSegment("overcome")}>
-              克服済み（{overcome.length}）
+              復習済み（{reviewed.length}）
             </SegmentButton>
           </div>
 
@@ -401,69 +389,75 @@ export function ReviewListClient({
                               {item.contentTitle}
                             </Link>
                             <p className="mt-1 text-sm font-medium">{item.requirementName}</p>
+                            {(item.achieved || item.flaggedAgain) && (
+                              <div className="mt-1 flex flex-wrap gap-1.5">
+                                {item.achieved && (
+                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                                    再提出で達成済み
+                                  </span>
+                                )}
+                                {item.flaggedAgain && (
+                                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                                    また指摘されました
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
                               {item.comment}
                             </p>
                           </div>
-                          {segment === "overcome" ? (
-                            item.memo && (
-                              <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                                メモ: {item.memo}
-                              </p>
-                            )
-                          ) : (
-                            <>
-                              <ReviewNoteMemoField
-                                contentId={item.contentId}
-                                requirementKey={item.requirementKey}
-                                initialMemo={item.memo}
-                                onSaved={(memo) => updateOpenItem(item, { memo })}
-                              />
-                              <div className="flex flex-wrap gap-2">
-                                {segment === "open" ? (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={pending === key}
-                                    onClick={() => void setUnderstood(item, true)}
+                          <>
+                            <ReviewNoteMemoField
+                              contentId={item.contentId}
+                              requirementKey={item.requirementKey}
+                              initialMemo={item.memo}
+                              onSaved={(memo) => updateOpenItem(item, { memo })}
+                            />
+                            <div className="flex flex-wrap gap-2">
+                              {segment === "open" ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={pending === key}
+                                  onClick={() => void setUnderstood(item, true)}
+                                >
+                                  <Check className="size-4" />
+                                  理解した
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={pending === key}
+                                  onClick={() => void setUnderstood(item, false)}
+                                >
+                                  <Undo2 className="size-4" />
+                                  要復習に戻す
+                                </Button>
+                              )}
+                              <Button asChild variant="outline" size="sm">
+                                <Link href={item.href}>
+                                  <RotateCcw className="size-4" />
+                                  もう一度解く
+                                </Link>
+                              </Button>
+                              {canAskChat && (
+                                // Only the key travels: the page rebuilds the question from the
+                                // learner's own review, so the comment never lands in the URL.
+                                <Button asChild variant="ghost" size="sm">
+                                  <Link
+                                    href={`${item.href}?ask=${encodeURIComponent(item.requirementKey)}`}
                                   >
-                                    <Check className="size-4" />
-                                    理解した
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={pending === key}
-                                    onClick={() => void setUnderstood(item, false)}
-                                  >
-                                    <Undo2 className="size-4" />
-                                    要復習に戻す
-                                  </Button>
-                                )}
-                                <Button asChild variant="outline" size="sm">
-                                  <Link href={item.href}>
-                                    <RotateCcw className="size-4" />
-                                    もう一度解く
+                                    <MessageCircleQuestion className="size-4" />
+                                    シンラビに聞く
                                   </Link>
                                 </Button>
-                                {canAskChat && (
-                                  // Only the key travels: the page rebuilds the question from the
-                                  // learner's own review, so the comment never lands in the URL.
-                                  <Button asChild variant="ghost" size="sm">
-                                    <Link
-                                      href={`${item.href}?ask=${encodeURIComponent(item.requirementKey)}`}
-                                    >
-                                      <MessageCircleQuestion className="size-4" />
-                                      シンラビに聞く
-                                    </Link>
-                                  </Button>
-                                )}
-                              </div>
-                            </>
-                          )}
+                              )}
+                            </div>
+                          </>
                         </li>
                       );
                     })}
