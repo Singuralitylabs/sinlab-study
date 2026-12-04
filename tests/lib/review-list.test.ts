@@ -542,6 +542,28 @@ describe("分類はユーザーの操作だけで動く (#623)", () => {
     expect(state).toMatchObject({ reviewed: false, flaggedAgain: false });
   });
 
+  it("基準時刻の時点で要復習だった項目は、基準時刻のあとにまた指摘されても要復習のまま", () => {
+    const reviews = [
+      flagged("2026-01-01T00:00:00Z", 1),
+      met("2026-01-02T00:00:00Z", 2),
+      flagged("2026-01-03T00:00:00Z", 3),
+      flagged("2026-07-01T00:00:00Z", 4),
+    ];
+    expect(stateOf(reviews)).toMatchObject({ reviewed: false, flaggedAgain: false });
+    const stale = stateOf(
+      [
+        flagged("2026-01-01T00:00:00Z", 1),
+        flagged("2026-01-03T00:00:00Z", 3),
+        flagged("2026-07-01T00:00:00Z", 4),
+      ],
+      {
+        understoodAt: "2026-01-02T00:00:00Z",
+        reopenedAt: null,
+      }
+    );
+    expect(stale).toMatchObject({ reviewed: false, flaggedAgain: false });
+  });
+
   it("「理解した」のあとにまた指摘されても復習済みのまま。印だけ付く（形式の違う時刻も比べる）", () => {
     const reviews = [flagged("2026-07-01T00:00:00.000Z"), flagged("2026-07-03T00:00:00.000Z", 3)];
     const between = stateOf(reviews, {

@@ -12,6 +12,9 @@ export type ReviewListSourceReview = {
   reviewedAt: string;
 };
 
+/** One step of a review-list item: flagged (achieved false) or newly achieved (true). */
+export type ReviewItemEvent = { at: string; achieved: boolean };
+
 export type DerivedReviewItem = {
   contentId: number;
   requirementKey: string;
@@ -31,11 +34,11 @@ export type DerivedReviewItem = {
    */
   flaggedAt: string;
   /**
-   * Start of the latest achieved stretch (met, or the rubric key went away). Kept when the item is
-   * flagged again, so together with flaggedAt the release-time rule (resolveReviewItemState) can
-   * tell whether the item was 克服済み at review_list_manual_status_since(), not merely ever.
+   * Every flag and every switch to achieved, oldest first. The release-time rule
+   * (resolveReviewItemState) replays it up to review_list_manual_status_since(); flaggedAt alone
+   * cannot say what the item looked like then once it is flagged again after release.
    */
-  overcomeStartedAt: string | null;
+  history: ReviewItemEvent[];
 };
 
 type ItemIdentity = string;
@@ -113,7 +116,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           overcome: false,
           scoreKind,
           flaggedAt: review.reviewedAt,
-          overcomeStartedAt: previous?.overcomeStartedAt ?? null,
+          history: [...(previous?.history ?? []), { at: review.reviewedAt, achieved: false }],
         });
         continue;
       }
@@ -125,7 +128,9 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
             items.set(id, {
               ...item,
               overcome: true,
-              overcomeStartedAt: item.overcome ? item.overcomeStartedAt : review.reviewedAt,
+              history: item.overcome
+                ? item.history
+                : [...item.history, { at: review.reviewedAt, achieved: true }],
             });
           }
         }
@@ -144,7 +149,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           items.set(id, {
             ...item,
             overcome: true,
-            overcomeStartedAt: review.reviewedAt,
+            history: [...item.history, { at: review.reviewedAt, achieved: true }],
           });
         }
       }
@@ -252,26 +257,27 @@ export type ReviewItemState = {
  * timestamptz strings use different offset formats.
  */
 export function resolveReviewItemState(
-  item: Pick<DerivedReviewItem, "overcome" | "flaggedAt" | "overcomeStartedAt">,
+  item: Pick<DerivedReviewItem, "overcome" | "flaggedAt" | "history">,
   note: ReviewNoteState | undefined,
   manualStatusSince: string
 ): ReviewItemState {
-  // 克服済み at release: the latest achieved stretch began before it and no flag ended it before.
-  const overcomeAtRelease =
-    item.overcomeStartedAt !== null &&
-    isBefore(item.overcomeStartedAt, manualStatusSince) &&
-    (item.overcome || !isBefore(item.flaggedAt, manualStatusSince));
+  // Replay only what had happened by the release: later flags must not change that snapshot.
+  const beforeRelease = item.history.filter((event) => isBefore(event.at, manualStatusSince));
+  const lastBeforeRelease = beforeRelease.at(-1);
+  const lastFlagBeforeRelease = beforeRelease.findLast((event) => !event.achieved);
+  // 克服済み at release; the event marks when that achieved stretch began.
+  const overcomeAtRelease = lastBeforeRelease?.achieved === true ? lastBeforeRelease : undefined;
   // Before release a later flag cancelled 「理解した」, so such a note was already 要復習 then.
   const understoodStaleAtRelease =
     note?.understoodAt != null &&
-    isBefore(note.understoodAt, item.flaggedAt) &&
-    isBefore(item.flaggedAt, manualStatusSince);
+    lastFlagBeforeRelease !== undefined &&
+    isBefore(note.understoodAt, lastFlagBeforeRelease.at);
 
   let reviewedAt: string | null = null;
   if (note?.understoodAt && !understoodStaleAtRelease) {
     reviewedAt = note.understoodAt;
   } else if (!note?.reopenedAt && overcomeAtRelease) {
-    reviewedAt = item.overcomeStartedAt;
+    reviewedAt = overcomeAtRelease.at;
   }
   const reviewed = reviewedAt !== null;
   return {
