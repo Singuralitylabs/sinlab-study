@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { PageTitle } from "@/app/components/PageTitle";
 import { isAiChatEnabled } from "@/app/constants/ai-chat";
+import { isStripeEnabled } from "@/app/constants/stripe";
 import { USER_STATUS } from "@/app/constants/user";
 import {
   buildLearnerNotesForUser,
@@ -40,7 +41,7 @@ export default async function ReviewListPage({
       ? { notes: saved.notes, loadFailed: saved.error !== null }
       : null;
 
-  // Same statuses as the chat itself (POST /api/ai-chat): the buttons lead to a page that opens it.
+  // Same statuses as the chat itself (POST /api/ai-chat): the buttons open it on this page.
   const canAskChat =
     isAiChatEnabled() && (userStatus === USER_STATUS.ACTIVE || userStatus === USER_STATUS.TRIAL);
 
@@ -68,6 +69,7 @@ export default async function ReviewListPage({
           canAskChat={canAskChat}
           themes={themes}
           contentTypes={contentTypes}
+          stripeEnabled={isStripeEnabled()}
           initialTab={initialTab}
         />
       )}

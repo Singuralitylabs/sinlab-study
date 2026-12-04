@@ -92,7 +92,7 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     expect(container.textContent).toContain("質問3");
   });
 
-  it("会話は全部のやり取りを出し、メモを書けて、続けて聞くはそのコンテンツへ id だけ渡す", async () => {
+  it("会話は全部のやり取りを出し、メモを書け、続けて聞くのボタンが出る", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -117,10 +117,7 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     expect(container.textContent).toContain("会話（2往復）");
     expect(container.textContent).toContain("追加の質問");
     expect(container.textContent).toContain("追加の回答");
-    const followUpLink = [...container.querySelectorAll("a")].find((a) =>
-      a.textContent?.includes("続けて聞く")
-    );
-    expect(followUpLink?.getAttribute("href")).toBe("/learn/1/1/10?followup=1");
+    expect(buttonByText("続けて聞く")).toBeDefined();
 
     await act(async () => buttonByText("メモを書く")?.click());
     const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
