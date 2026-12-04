@@ -29,6 +29,7 @@ const item = (
   scoreKind: "rubric",
   flaggedAt: "2026-01-01T00:00:00Z",
   history: [],
+  flaggedReviewId: 1,
   contentTitle: `演習${contentId}`,
   themeId,
   themeName: `テーマ${themeId}`,
@@ -248,6 +249,64 @@ describe("復習リストの画面", () => {
     expect(container.textContent).not.toContain("勉強の進め方");
     expect(container.textContent).toContain("自分で書いたメモ");
     expect(select().value).toBe("");
+  });
+
+  it("一覧を開いただけでは中身を取りに行かず、「詳しく見る」で初めて取る。開き直しても取り直さない", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        contentType: "exercise",
+        body: "課題の本文",
+        flagged: {
+          requirementName: "要件1",
+          status: "unmet",
+          comment: "コメント1",
+          submission: { type: "url", url: "https://example.com/mine" },
+        },
+        referenceAnswer: "模範の答え",
+        referenceAnswerHiddenForRetry: false,
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await render({ items: [item(1, 1, { flaggedReviewId: 7 })] });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await act(async () => buttonByText("詳しく見る")?.click());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "/api/review-list/detail?contentId=1&reviewId=7&key=r1"
+    );
+    for (let i = 0; i < 20 && !container.textContent?.includes("模範の答え"); i += 1) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+    expect(container.textContent).toContain("課題の本文");
+    expect(container.textContent).toContain("https://example.com/mine");
+    expect(container.textContent).toContain("模範の答え");
+
+    await act(async () => buttonByText("閉じる")?.click());
+    await act(async () => buttonByText("詳しく見る")?.click());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("見られないコンテンツは、中身を出さずに知らせる", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "x" }) })
+    );
+    await render({ items: [item(1, 1)] });
+    await act(async () => buttonByText("詳しく見る")?.click());
+    expect(container.textContent).toContain("このコンテンツは今は見られません。");
+  });
+
+  it("自分のメモは、記事・演習・スライドだけその場で開ける。動画は開くボタンを出さない", async () => {
+    await render({ initialTab: "memo", contentTypes: { 4: "text" } });
+    expect(buttonByText("記事をここで読む")).toBeDefined();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render({ initialTab: "memo", contentTypes: { 4: "video" } });
+    expect(buttonByText("ここで読む")).toBeUndefined();
+    expect(buttonByText("ここで見る")).toBeUndefined();
   });
 
   it("シンラビのタブが無いときに chat を指定されたら、AIレビューの指摘を開く", async () => {

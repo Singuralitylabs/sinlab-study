@@ -28,11 +28,12 @@ export default async function ReviewListPage({
   const { tab } = await searchParams;
   const initialTab = TABS.find((candidate) => candidate === tab) ?? "ai";
 
-  const [{ items, orphanMemos, themes, error }, saved, learnerNotes] = await Promise.all([
-    buildReviewListForUser(userId),
-    buildSavedChatNotesForUser(userId),
-    buildLearnerNotesForUser(userId),
-  ]);
+  const [{ items, orphanMemos, themes, contentTypes, error }, saved, learnerNotes] =
+    await Promise.all([
+      buildReviewListForUser(userId),
+      buildSavedChatNotesForUser(userId),
+      buildLearnerNotesForUser(userId),
+    ]);
   // Saved answers stay visible after the chat is switched off (#569 17.1).
   const savedChatNotes =
     isAiChatEnabled() || saved.notes.length > 0 || saved.error
@@ -66,6 +67,7 @@ export default async function ReviewListPage({
           savedChatNotes={savedChatNotes}
           canAskChat={canAskChat}
           themes={themes}
+          contentTypes={contentTypes}
           initialTab={initialTab}
         />
       )}

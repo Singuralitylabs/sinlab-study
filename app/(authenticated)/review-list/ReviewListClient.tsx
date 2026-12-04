@@ -16,14 +16,17 @@ import {
   learnerNoteViewFromRow,
   sortLearnerNoteViews,
 } from "@/app/lib/learner-notes";
+import { reviewListDetailUrl } from "@/app/lib/review-list-detail";
 import type {
   OrphanMemoView,
   ReviewListItemView,
   ReviewListThemeOption,
 } from "@/app/services/api/review-list-server";
+import type { ContentType } from "@/app/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LearnerNotesList } from "./LearnerNotesList";
+import { ReviewListDetailCacheProvider, ReviewListDetailToggle } from "./ReviewListDetailPanel";
 import { SavedChatNotesList } from "./SavedChatNotesList";
 
 export type ReviewListTab = "ai" | "memo" | "chat";
@@ -162,6 +165,7 @@ export function ReviewListClient({
   savedChatNotes,
   canAskChat = false,
   themes = [],
+  contentTypes = {},
   initialTab = "ai",
 }: {
   items: ReviewListItemView[];
@@ -172,6 +176,8 @@ export function ReviewListClient({
   /** Chat on for this learner: shows 「シンラビに聞く」 / 「続けて聞く」. */
   canAskChat?: boolean;
   themes?: ReviewListThemeOption[];
+  /** Visible contents' types: what memos and saved answers can open in place (#624). */
+  contentTypes?: Record<number, ContentType>;
   initialTab?: ReviewListTab;
 }) {
   const [tab, setTab] = useState<ReviewListTab>(
@@ -294,261 +300,279 @@ export function ReviewListClient({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-[12rem] flex-1">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="キーワードで探す"
-            aria-label="キーワードで探す"
-            className="pl-9"
-          />
-        </div>
-        {filterChoices > 1 && (
-          <select
-            value={activeThemeFilter}
-            onChange={(event) => setThemeFilter(event.target.value)}
-            aria-label="テーマで絞り込む"
-            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-          >
-            <option value="">すべてのテーマ</option>
-            {themeOptions.map((theme) => (
-              <option key={theme.themeId} value={theme.themeId}>
-                {theme.themeName}
-              </option>
-            ))}
-            {hasOtherNotes && (
-              <option value={OTHER_THEME_FILTER}>{LEARNER_NOTE_OTHER_THEME_NAME}</option>
-            )}
-          </select>
-        )}
-      </div>
-
-      {/* Equal columns: on a phone the labels wrap instead of pushing a tab off-screen. */}
-      <div
-        role="tablist"
-        className={`grid border-b border-border sm:flex sm:gap-1 ${savedChatNotes ? "grid-cols-3" : "grid-cols-2"}`}
-      >
-        <TabButton active={tab === "ai"} onClick={() => setTab("ai")}>
-          AIレビューの指摘（{toReview.length}）
-        </TabButton>
-        <TabButton active={tab === "memo"} onClick={() => setTab("memo")}>
-          自分のメモ（{ownNotes.length}）
-        </TabButton>
-        {savedChatNotes && (
-          <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
-            シンラビに聞いたこと（{chatNotes.length}）
-          </TabButton>
-        )}
-      </div>
-      <p className="text-sm text-muted-foreground">{TAB_DESCRIPTIONS[tab]}</p>
-
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-
-      {tab === "ai" && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-border p-1 sm:inline-flex sm:rounded-full">
-            <SegmentButton active={segment === "open"} onClick={() => setSegment("open")}>
-              要復習（{toReview.length}）
-            </SegmentButton>
-            <SegmentButton active={segment === "done"} onClick={() => setSegment("done")}>
-              復習済み（{reviewed.length}）
-            </SegmentButton>
+    <ReviewListDetailCacheProvider>
+      <div className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative min-w-[12rem] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="キーワードで探す"
+              aria-label="キーワードで探す"
+              className="pl-9"
+            />
           </div>
+          {filterChoices > 1 && (
+            <select
+              value={activeThemeFilter}
+              onChange={(event) => setThemeFilter(event.target.value)}
+              aria-label="テーマで絞り込む"
+              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+            >
+              <option value="">すべてのテーマ</option>
+              {themeOptions.map((theme) => (
+                <option key={theme.themeId} value={theme.themeId}>
+                  {theme.themeName}
+                </option>
+              ))}
+              {hasOtherNotes && (
+                <option value={OTHER_THEME_FILTER}>{LEARNER_NOTE_OTHER_THEME_NAME}</option>
+              )}
+            </select>
+          )}
+        </div>
 
-          {visibleSegmentItems.length === 0 ? (
-            <EmptyState {...(segmentItems.length === 0 ? EMPTY_MESSAGES[segment] : NO_MATCH)} />
-          ) : (
-            <div className="space-y-8">
-              {groupByTheme(visibleSegmentItems).map((group) => (
-                <section key={group.themeId}>
-                  <h2 className="mb-3 text-lg font-semibold">{group.themeName}</h2>
-                  <ul className="space-y-4">
-                    {group.items.map((item) => {
-                      const key = `${item.contentId}:${item.requirementKey}`;
-                      return (
-                        <li
-                          key={`${key}:${item.reviewId ?? "r"}`}
-                          className="space-y-3 rounded-lg border border-border p-4"
-                        >
-                          <div className="min-w-0">
-                            <Link
-                              href={item.href}
-                              className="font-medium text-primary hover:underline"
-                            >
-                              {item.contentTitle}
-                            </Link>
-                            <p className="mt-1 text-sm font-medium">{item.requirementName}</p>
-                            {(item.achieved || item.flaggedAgain) && (
-                              <div className="mt-1 flex flex-wrap gap-1.5">
-                                {item.achieved && (
-                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
-                                    再提出で達成済み
-                                  </span>
-                                )}
-                                {item.flaggedAgain && (
-                                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
-                                    また指摘されました
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
-                              {item.comment}
-                            </p>
-                          </div>
-                          <>
-                            <ReviewNoteMemoField
-                              contentId={item.contentId}
-                              requirementKey={item.requirementKey}
-                              initialMemo={item.memo}
-                              onSaved={(memo) => updateOpenItem(item, { memo })}
-                            />
-                            <div className="flex flex-wrap gap-2">
-                              {segment === "open" ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={pending === key}
-                                  onClick={() => void setUnderstood(item, true)}
-                                >
-                                  <Check className="size-4" />
-                                  理解した
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={pending === key}
-                                  onClick={() => void setUnderstood(item, false)}
-                                >
-                                  <Undo2 className="size-4" />
-                                  要復習に戻す
-                                </Button>
+        {/* Equal columns: on a phone the labels wrap instead of pushing a tab off-screen. */}
+        <div
+          role="tablist"
+          className={`grid border-b border-border sm:flex sm:gap-1 ${savedChatNotes ? "grid-cols-3" : "grid-cols-2"}`}
+        >
+          <TabButton active={tab === "ai"} onClick={() => setTab("ai")}>
+            AIレビューの指摘（{toReview.length}）
+          </TabButton>
+          <TabButton active={tab === "memo"} onClick={() => setTab("memo")}>
+            自分のメモ（{ownNotes.length}）
+          </TabButton>
+          {savedChatNotes && (
+            <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
+              シンラビに聞いたこと（{chatNotes.length}）
+            </TabButton>
+          )}
+        </div>
+        <p className="text-sm text-muted-foreground">{TAB_DESCRIPTIONS[tab]}</p>
+
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+
+        {tab === "ai" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-border p-1 sm:inline-flex sm:rounded-full">
+              <SegmentButton active={segment === "open"} onClick={() => setSegment("open")}>
+                要復習（{toReview.length}）
+              </SegmentButton>
+              <SegmentButton active={segment === "done"} onClick={() => setSegment("done")}>
+                復習済み（{reviewed.length}）
+              </SegmentButton>
+            </div>
+
+            {visibleSegmentItems.length === 0 ? (
+              <EmptyState {...(segmentItems.length === 0 ? EMPTY_MESSAGES[segment] : NO_MATCH)} />
+            ) : (
+              <div className="space-y-8">
+                {groupByTheme(visibleSegmentItems).map((group) => (
+                  <section key={group.themeId}>
+                    <h2 className="mb-3 text-lg font-semibold">{group.themeName}</h2>
+                    <ul className="space-y-4">
+                      {group.items.map((item) => {
+                        const key = `${item.contentId}:${item.requirementKey}`;
+                        return (
+                          <li
+                            key={`${key}:${item.reviewId ?? "r"}`}
+                            className="space-y-3 rounded-lg border border-border p-4"
+                          >
+                            <div className="min-w-0">
+                              <Link
+                                href={item.href}
+                                className="font-medium text-primary hover:underline"
+                              >
+                                {item.contentTitle}
+                              </Link>
+                              <p className="mt-1 text-sm font-medium">{item.requirementName}</p>
+                              {(item.achieved || item.flaggedAgain) && (
+                                <div className="mt-1 flex flex-wrap gap-1.5">
+                                  {item.achieved && (
+                                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                                      再提出で達成済み
+                                    </span>
+                                  )}
+                                  {item.flaggedAgain && (
+                                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                                      また指摘されました
+                                    </span>
+                                  )}
+                                </div>
                               )}
-                              <Button asChild variant="outline" size="sm">
-                                <Link href={item.href}>
-                                  <RotateCcw className="size-4" />
-                                  もう一度解く
-                                </Link>
-                              </Button>
-                              {canAskChat && (
-                                // Only the key travels: the page rebuilds the question from the
-                                // learner's own review, so the comment never lands in the URL.
-                                <Button asChild variant="ghost" size="sm">
-                                  <Link
-                                    href={`${item.href}?ask=${encodeURIComponent(item.requirementKey)}`}
+                              <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                                {item.comment}
+                              </p>
+                            </div>
+                            <ReviewListDetailToggle
+                              url={reviewListDetailUrl({
+                                contentId: item.contentId,
+                                reviewId: item.flaggedReviewId,
+                                requirementKey: item.requirementKey,
+                              })}
+                              href={item.href}
+                              forItem
+                            />
+                            <>
+                              <ReviewNoteMemoField
+                                contentId={item.contentId}
+                                requirementKey={item.requirementKey}
+                                initialMemo={item.memo}
+                                onSaved={(memo) => updateOpenItem(item, { memo })}
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                {segment === "open" ? (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={pending === key}
+                                    onClick={() => void setUnderstood(item, true)}
                                   >
-                                    <MessageCircleQuestion className="size-4" />
-                                    シンラビに聞く
+                                    <Check className="size-4" />
+                                    理解した
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={pending === key}
+                                    onClick={() => void setUnderstood(item, false)}
+                                  >
+                                    <Undo2 className="size-4" />
+                                    要復習に戻す
+                                  </Button>
+                                )}
+                                <Button asChild variant="outline" size="sm">
+                                  <Link href={item.href}>
+                                    <RotateCcw className="size-4" />
+                                    もう一度解く
                                   </Link>
                                 </Button>
-                              )}
-                            </div>
-                          </>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          )}
-
-          {visibleOrphans.length > 0 && (
-            <section className="border-t border-border pt-4">
-              <h2 className="mb-1 text-base font-medium text-muted-foreground">
-                メモのみ（以前のレビュー）
-              </h2>
-              <p className="mb-3 text-xs text-muted-foreground">
-                AIレビューの項目が置き換わったあとでも、書いたメモはここに残ります。
-              </p>
-              <ul className="space-y-3">
-                {visibleOrphans.map((orphan) => (
-                  <li
-                    key={`${orphan.contentId}:${orphan.requirementKey}`}
-                    className="space-y-3 rounded-lg border border-dashed border-border p-4"
-                  >
-                    <div className="min-w-0">
-                      <p className="mb-1 text-xs text-muted-foreground">{orphan.themeName}</p>
-                      <Link href={orphan.href} className="font-medium text-primary hover:underline">
-                        {orphan.contentTitle}
-                      </Link>
-                      <p className="mt-1 text-sm text-muted-foreground">{orphan.requirementName}</p>
-                    </div>
-                    <ReviewNoteMemoField
-                      contentId={orphan.contentId}
-                      requirementKey={orphan.requirementKey}
-                      initialMemo={orphan.memo}
-                    />
-                    <UnderstoodCheckbox
-                      contentId={orphan.contentId}
-                      requirementKey={orphan.requirementKey}
-                      initialUnderstood={orphan.understoodAt != null}
-                    />
-                  </li>
+                                {canAskChat && (
+                                  // Only the key travels: the page rebuilds the question from the
+                                  // learner's own review, so the comment never lands in the URL.
+                                  <Button asChild variant="ghost" size="sm">
+                                    <Link
+                                      href={`${item.href}?ask=${encodeURIComponent(item.requirementKey)}`}
+                                    >
+                                      <MessageCircleQuestion className="size-4" />
+                                      シンラビに聞く
+                                    </Link>
+                                  </Button>
+                                )}
+                              </div>
+                            </>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
                 ))}
-              </ul>
-            </section>
-          )}
-        </div>
-      )}
+              </div>
+            )}
 
-      {tab === "memo" &&
-        (learnerNotes.loadFailed ? (
-          <p className="py-8 text-center text-sm text-destructive">
-            自分のメモの取得に失敗しました。時間をおいて再読み込みしてください。
-          </p>
-        ) : (
-          <LearnerNotesList
-            notes={visibleOwnNotes}
-            targets={learnerNotes.targets}
-            defaultThemeId={
-              activeThemeFilter === "" || activeThemeFilter === OTHER_THEME_FILTER
-                ? null
-                : Number(activeThemeFilter)
-            }
-            emptyState={
-              <EmptyState {...(ownNotes.length === 0 ? EMPTY_MESSAGES.memo : NO_MATCH)} />
-            }
-            onSaved={saveOwnNote}
-            // Functional update: two quick deletes must both stick.
-            onDeleted={(id) => setOwnNotes((prev) => prev.filter((note) => note.id !== id))}
-          />
-        ))}
+            {visibleOrphans.length > 0 && (
+              <section className="border-t border-border pt-4">
+                <h2 className="mb-1 text-base font-medium text-muted-foreground">
+                  メモのみ（以前のレビュー）
+                </h2>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  AIレビューの項目が置き換わったあとでも、書いたメモはここに残ります。
+                </p>
+                <ul className="space-y-3">
+                  {visibleOrphans.map((orphan) => (
+                    <li
+                      key={`${orphan.contentId}:${orphan.requirementKey}`}
+                      className="space-y-3 rounded-lg border border-dashed border-border p-4"
+                    >
+                      <div className="min-w-0">
+                        <p className="mb-1 text-xs text-muted-foreground">{orphan.themeName}</p>
+                        <Link
+                          href={orphan.href}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          {orphan.contentTitle}
+                        </Link>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {orphan.requirementName}
+                        </p>
+                      </div>
+                      <ReviewNoteMemoField
+                        contentId={orphan.contentId}
+                        requirementKey={orphan.requirementKey}
+                        initialMemo={orphan.memo}
+                      />
+                      <UnderstoodCheckbox
+                        contentId={orphan.contentId}
+                        requirementKey={orphan.requirementKey}
+                        initialUnderstood={orphan.understoodAt != null}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
 
-      {tab === "chat" &&
-        savedChatNotes &&
-        (!savedChatNotes.loadFailed && chatNotes.length === 0 ? (
-          <EmptyState {...EMPTY_MESSAGES.chat} />
-        ) : !savedChatNotes.loadFailed && visibleChatNotes.length === 0 ? (
-          <EmptyState {...NO_MATCH} />
-        ) : (
-          <SavedChatNotesList
-            notes={visibleChatNotes}
-            loadFailed={savedChatNotes.loadFailed}
-            // Functional update: two quick deletes must both stick.
-            onDeleted={(id) => setChatNotes((prev) => prev.filter((note) => note.id !== id))}
-            onMemoSaved={(id, memo) =>
-              setChatNotes((prev) =>
-                prev.map((note) => (note.id === id ? { ...note, memo } : note))
-              )
-            }
-            canAskChat={canAskChat}
-          />
-        ))}
-    </div>
+        {tab === "memo" &&
+          (learnerNotes.loadFailed ? (
+            <p className="py-8 text-center text-sm text-destructive">
+              自分のメモの取得に失敗しました。時間をおいて再読み込みしてください。
+            </p>
+          ) : (
+            <LearnerNotesList
+              notes={visibleOwnNotes}
+              targets={learnerNotes.targets}
+              defaultThemeId={
+                activeThemeFilter === "" || activeThemeFilter === OTHER_THEME_FILTER
+                  ? null
+                  : Number(activeThemeFilter)
+              }
+              emptyState={
+                <EmptyState {...(ownNotes.length === 0 ? EMPTY_MESSAGES.memo : NO_MATCH)} />
+              }
+              onSaved={saveOwnNote}
+              // Functional update: two quick deletes must both stick.
+              onDeleted={(id) => setOwnNotes((prev) => prev.filter((note) => note.id !== id))}
+              contentTypes={contentTypes}
+            />
+          ))}
+
+        {tab === "chat" &&
+          savedChatNotes &&
+          (!savedChatNotes.loadFailed && chatNotes.length === 0 ? (
+            <EmptyState {...EMPTY_MESSAGES.chat} />
+          ) : !savedChatNotes.loadFailed && visibleChatNotes.length === 0 ? (
+            <EmptyState {...NO_MATCH} />
+          ) : (
+            <SavedChatNotesList
+              notes={visibleChatNotes}
+              loadFailed={savedChatNotes.loadFailed}
+              // Functional update: two quick deletes must both stick.
+              onDeleted={(id) => setChatNotes((prev) => prev.filter((note) => note.id !== id))}
+              onMemoSaved={(id, memo) =>
+                setChatNotes((prev) =>
+                  prev.map((note) => (note.id === id ? { ...note, memo } : note))
+                )
+              }
+              canAskChat={canAskChat}
+              contentTypes={contentTypes}
+            />
+          ))}
+      </div>
+    </ReviewListDetailCacheProvider>
   );
 }

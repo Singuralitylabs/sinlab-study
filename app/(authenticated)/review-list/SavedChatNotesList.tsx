@@ -7,8 +7,11 @@ import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH } from "@/app/constants/ai-chat";
 import { type SavedChatNoteView, savedChatNoteTurns } from "@/app/lib/ai-chat-saved-notes";
 import { formatDate } from "@/app/lib/format-date";
+import { canOpenInPlace, inPlaceLabel, reviewListDetailUrl } from "@/app/lib/review-list-detail";
+import type { ContentType } from "@/app/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { ReviewListDetailToggle } from "./ReviewListDetailPanel";
 
 function groupByTheme(notes: SavedChatNoteView[]) {
   const groups: { themeId: number; themeName: string; notes: SavedChatNoteView[] }[] = [];
@@ -152,6 +155,7 @@ export function SavedChatNotesList({
   onDeleted,
   onMemoSaved,
   canAskChat = false,
+  contentTypes = {},
 }: {
   notes: SavedChatNoteView[];
   loadFailed: boolean;
@@ -159,6 +163,8 @@ export function SavedChatNotesList({
   onMemoSaved: (id: number, memo: string | null) => void;
   /** Chat on: 「続けて聞く」 opens the content with this conversation already in the chat. */
   canAskChat?: boolean;
+  /** Visible contents' types: which saved answers can open their content in place (#624). */
+  contentTypes?: Record<number, ContentType>;
 }) {
   const [deleting, setDeleting] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -261,6 +267,13 @@ export function SavedChatNotesList({
                   </div>
                 </details>
                 <SavedChatNoteMemo noteId={note.id} memo={note.memo} onSaved={onMemoSaved} />
+                {canOpenInPlace(contentTypes[note.contentId]) && (
+                  <ReviewListDetailToggle
+                    url={reviewListDetailUrl({ contentId: note.contentId })}
+                    href={note.href}
+                    label={inPlaceLabel(contentTypes[note.contentId])}
+                  />
+                )}
                 {canAskChat && (
                   <Button asChild variant="outline" size="sm">
                     <Link href={`${note.href}?followup=${note.id}`}>

@@ -10,7 +10,10 @@ import {
 } from "@/app/components/learner-notes/LearnerNoteDialog";
 import { formatDate } from "@/app/lib/format-date";
 import type { LearnerNoteRow, LearnerNoteTarget, LearnerNoteView } from "@/app/lib/learner-notes";
+import { canOpenInPlace, inPlaceLabel, reviewListDetailUrl } from "@/app/lib/review-list-detail";
+import type { ContentType } from "@/app/types";
 import { Button } from "@/components/ui/button";
+import { ReviewListDetailToggle } from "./ReviewListDetailPanel";
 
 function groupByTheme(notes: readonly LearnerNoteView[]) {
   const groups: { key: string; themeName: string; notes: LearnerNoteView[] }[] = [];
@@ -37,6 +40,7 @@ export function LearnerNotesList({
   emptyState,
   onSaved,
   onDeleted,
+  contentTypes = {},
 }: {
   /** Already filtered by the search box / theme filter. */
   notes: LearnerNoteView[];
@@ -45,6 +49,8 @@ export function LearnerNotesList({
   emptyState: React.ReactNode;
   onSaved: (row: LearnerNoteRow) => void;
   onDeleted: (id: number) => void;
+  /** Visible contents' types: which notes can open their content in place (#624). */
+  contentTypes?: Record<number, ContentType>;
 }) {
   const [dialogMode, setDialogMode] = useState<LearnerNoteDialogMode | null>(null);
   const [deleting, setDeleting] = useState<number | null>(null);
@@ -139,6 +145,17 @@ export function LearnerNotesList({
                     <p className="mt-2 text-xs text-muted-foreground">
                       {formatDate(note.createdAt)} に追加
                     </p>
+                    {note.contentId !== null &&
+                      note.href &&
+                      canOpenInPlace(contentTypes[note.contentId]) && (
+                        <div className="mt-2">
+                          <ReviewListDetailToggle
+                            url={reviewListDetailUrl({ contentId: note.contentId })}
+                            href={note.href}
+                            label={inPlaceLabel(contentTypes[note.contentId])}
+                          />
+                        </div>
+                      )}
                   </li>
                 ))}
               </ul>

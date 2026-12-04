@@ -33,6 +33,8 @@ export type DerivedReviewItem = {
    * 「理解した」 means it was flagged again: shown as a label only, the item stays where it is (#623).
    */
   flaggedAt: string;
+  /** The review that last set this item partial / unmet: its submission is what the list opens. */
+  flaggedReviewId: number;
   /**
    * Every flag and every switch to achieved, oldest first. The release-time rule
    * (resolveReviewItemState) replays it up to review_list_manual_status_since(); flaggedAt alone
@@ -116,6 +118,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           overcome: false,
           scoreKind,
           flaggedAt: review.reviewedAt,
+          flaggedReviewId: review.id,
           history: [...(previous?.history ?? []), { at: review.reviewedAt, achieved: false }],
         });
         continue;
