@@ -23,6 +23,7 @@ const targets: LearnerNoteTarget[] = [
     contents: [
       content(10, 1, contentTitleWithType("HTMLの基本", "video")),
       content(11, 1, contentTitleWithType("HTMLの基本", "slide")),
+      content(12, 1, contentTitleWithType("HTMLの基本の解説記事", "text")),
       content(20, 2, contentTitleWithType("CSSの基本", "video")),
       content(21, 2, contentTitleWithType("CSSの基本", "exercise")),
     ],
@@ -115,8 +116,9 @@ describe("自分のメモを追加するときのコンテンツ選び", () => {
     await render();
     await change("learner-note-phase", "1");
     expect(optionTexts("learner-note-content")).toEqual([
-      "HTMLの基本（解説動画）",
-      "HTMLの基本（解説記事）",
+      "HTMLの基本（動画）",
+      "HTMLの基本（スライド）",
+      "HTMLの基本の解説記事",
     ]);
     expect(select("learner-note-content").value).toBe("10");
 

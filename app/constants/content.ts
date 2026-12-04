@@ -41,9 +41,25 @@ export const CONTENT_TYPE_LEARNER_LABELS: Record<ContentType, string> = {
   quiz: "クイズ",
 };
 
-/** Learner-facing content name, e.g. 「HTMLの基本（解説動画）」. */
+/**
+ * Short type names for telling same-titled contents apart. Not the learner labels above: those
+ * call slides 「解説記事」 too, which is exactly the pair (slide vs. article) this must separate.
+ */
+const CONTENT_TYPE_TITLE_SUFFIXES: Record<ContentType, string> = {
+  video: "動画",
+  text: "記事",
+  slide: "スライド",
+  exercise: "演習",
+  quiz: "クイズ",
+};
+
+/**
+ * Learner-facing content name, e.g. 「HTMLの基本（動画）」. Articles are usually titled
+ * 「〜の解説記事」 already, so a title that ends with the type name is left as it is.
+ */
 export function contentTitleWithType(title: string, type: ContentType): string {
-  return `${title}（${CONTENT_TYPE_LEARNER_LABELS[type]}）`;
+  const suffix = CONTENT_TYPE_TITLE_SUFFIXES[type];
+  return title.endsWith(suffix) ? title : `${title}（${suffix}）`;
 }
 
 /** Type whose icon learners see: slides share the article icon, matching their shared label. */
