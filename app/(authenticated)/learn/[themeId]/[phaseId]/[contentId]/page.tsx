@@ -4,6 +4,7 @@ import { AIReviewDisplayNoSSR } from "@/app/components/AIReviewDisplayNoSSR";
 import { AppendixBadge } from "@/app/components/AppendixBadge";
 import { AiChatPanel } from "@/app/components/ai-chat/AiChatPanel";
 import type { CodeLanguage } from "@/app/components/code-editor-utils";
+import { ExerciseAnswerComparison } from "@/app/components/ExerciseAnswerComparison";
 import { ExerciseHint } from "@/app/components/ExerciseHint";
 import {
   ContentLearnerNotes,
@@ -545,47 +546,30 @@ export default async function ContentPage({ params, searchParams }: PageProps) {
                         </>
                       ) : (
                         <>
-                          <div className="mb-6">
-                            <h3 className="text-lg font-semibold mb-3">提出内容</h3>
-                            {latestSubmission.submission_type === "code" ? (
-                              <SubmissionCodeBlock
-                                files={withFallbackLanguage(
-                                  getSubmissionCodeFiles(latestSubmission),
-                                  content.code_language
-                                )}
-                                previewSource={{
-                                  submissionFileSlots: content.submission_file_slots,
-                                  starterFiles: content.starter_files,
-                                  codeLanguage: content.code_language,
-                                  previewBaseHtml: content.preview_base_html,
-                                  showPreview: content.show_preview,
-                                  showConsole: content.show_console,
-                                }}
-                                preClassName="rounded-lg bg-muted px-4 py-3 text-sm font-mono overflow-x-auto"
-                              />
-                            ) : (
-                              <p className="text-sm text-muted-foreground break-all">
-                                {latestSubmission.url}
-                              </p>
-                            )}
-                          </div>
-
-                          {showReferenceAnswer && (
-                            // Closed by default: some learners want to think it through before
-                            // seeing the answer, so it opens only on request.
-                            <details className="mb-6 rounded-lg border border-border">
-                              <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:text-foreground list-none flex items-center gap-2">
-                                模範回答を見る
-                              </summary>
-                              <div className="border-t border-border px-4 py-3">
-                                {/* Free text from the admin textarea. pre-wrap keeps a long sentence
-                                    on the card. Submission code omits it so a line scrolls inside pre. */}
-                                <pre className="max-w-full overflow-x-auto whitespace-pre-wrap rounded-lg bg-muted px-4 py-3 text-sm font-mono">
-                                  {referenceAnswer}
-                                </pre>
-                              </div>
-                            </details>
-                          )}
+                          <ExerciseAnswerComparison
+                            files={
+                              latestSubmission.submission_type === "code"
+                                ? withFallbackLanguage(
+                                    getSubmissionCodeFiles(latestSubmission),
+                                    content.code_language
+                                  )
+                                : []
+                            }
+                            url={
+                              latestSubmission.submission_type === "code"
+                                ? null
+                                : (latestSubmission.url ?? "")
+                            }
+                            previewSource={{
+                              submissionFileSlots: content.submission_file_slots,
+                              starterFiles: content.starter_files,
+                              codeLanguage: content.code_language,
+                              previewBaseHtml: content.preview_base_html,
+                              showPreview: content.show_preview,
+                              showConsole: content.show_console,
+                            }}
+                            referenceAnswer={showReferenceAnswer ? referenceAnswer : null}
+                          />
 
                           {visibleReview && (
                             <div className="mb-6">

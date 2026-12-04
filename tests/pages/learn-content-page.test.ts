@@ -1024,7 +1024,7 @@ describe("演習の再挑戦（#355）", () => {
     const html = await render();
 
     expect(html).toContain("模範回答を見る");
-    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toMatch(/<section[^>]*hidden=""[^>]*aria-label="模範回答"/);
     expect(html).toContain("再度課題に取り組む");
     expect(html).toContain("AIレビュー結果");
     expect(html).not.toContain("再挑戦中です");
