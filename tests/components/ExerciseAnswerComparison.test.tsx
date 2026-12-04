@@ -37,22 +37,22 @@ describe("ExerciseAnswerComparison の初期表示", () => {
     expect(html).toMatch(/<section[^>]*hidden=""[^>]*aria-label="模範回答"/);
   });
 
-  it("開くボタンは提出内容の見出しの右（広い画面だけ）と、提出内容の下の 2 か所に出す", () => {
+  it("開くボタンは、広い画面では提出内容の見出しの右、狭い画面では提出内容の下に、CSS で 1 つだけ出す", () => {
     const html = render({});
     const buttons = html.match(/<button[^>]*aria-expanded="false"[^>]*>/g) ?? [];
     expect(buttons).toHaveLength(2);
-    expect(html.match(/模範回答を見る/g)).toHaveLength(2);
-    // The heading one is CSS-hidden below 1280px, where the answer opens below the submission.
-    expect(buttons[0]).toContain("hidden xl:inline-flex");
-    expect(buttons[1]).not.toContain("xl:inline-flex");
+    // The heading one is CSS-hidden below 1280px, the bottom one at 1280px and above.
+    const headingIndex = html.indexOf("hidden xl:inline-flex");
+    const bottomIndex = html.indexOf("xl:hidden");
+    expect(headingIndex).toBeGreaterThan(-1);
+    expect(headingIndex).toBeLessThan(html.indexOf("console.log(1)"));
+    expect(bottomIndex).toBeGreaterThan(html.indexOf("console.log(1)"));
     const sectionId = html.match(/<section id="([^"]+)"/)?.[1];
     expect(sectionId).toBeTruthy();
     for (const button of buttons) {
       expect(button).toContain(`aria-controls="${sectionId}"`);
     }
-    expect(html.indexOf("模範回答を見る")).toBeLessThan(html.indexOf("console.log(1)"));
-    expect(html.lastIndexOf("模範回答を見る")).toBeGreaterThan(html.indexOf("console.log(1)"));
-    expect(html).toContain("自分で考えてから開くのがおすすめです");
+    expect(html.match(/自分で考えてから開くのがおすすめです/g)).toHaveLength(2);
   });
 
   it("模範回答がないときはボタンも案内も出さない", () => {

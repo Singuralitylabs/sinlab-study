@@ -82,21 +82,15 @@ describe("ExerciseAnswerComparison の開け閉め", () => {
     expect(container.querySelector("[aria-label='提出内容と模範回答の比較']")).not.toBeNull();
     expect(openButtons()).toHaveLength(0);
     expect(document.activeElement).toBe(closeButton());
+    // The colour note sits under the code, not under the headings.
+    const text = container.textContent ?? "";
+    expect(text.indexOf("色の付いた行は")).toBeGreaterThan(text.indexOf("console.log(1)"));
+    expect(text.indexOf("色の付いた行は")).toBeGreaterThan(text.indexOf("console.log(2)"));
 
     await click(closeButton());
     expect(container.querySelector("[aria-label='提出内容と模範回答の比較']")).toBeNull();
     expect(openButtons()).toHaveLength(2);
     expect(document.activeElement).toBe(openButtons()[0]);
-  });
-
-  it("広い画面で下のボタンを押して開き、閉じると下のボタンに戻る", async () => {
-    setWide(true);
-    await render();
-    await click(openButtons()[1]);
-    expect(container.querySelector("[aria-label='提出内容と模範回答の比較']")).not.toBeNull();
-
-    await click(closeButton());
-    expect(document.activeElement).toBe(openButtons()[1]);
   });
 
   it("狭い画面では提出内容の下に開き、閉じるボタンで閉じる", async () => {
