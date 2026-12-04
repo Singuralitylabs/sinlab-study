@@ -54,12 +54,14 @@ const CONTENT_TYPE_TITLE_SUFFIXES: Record<ContentType, string> = {
 };
 
 /**
- * Learner-facing content name, e.g. 「HTMLの基本（動画）」. Articles are usually titled
- * 「〜の解説記事」 already, so a title that ends with the type name is left as it is.
+ * Learner-facing content name, e.g. 「HTMLの基本（動画）」. A title that already ends with the
+ * type name is left as it is: articles are titled 「〜の解説記事」, and the GAS seeds carry
+ * 「〜（動画）」 / 「〜（スライド）」, which would otherwise read 「（動画）（動画）」.
  */
 export function contentTitleWithType(title: string, type: ContentType): string {
   const suffix = CONTENT_TYPE_TITLE_SUFFIXES[type];
-  return title.endsWith(suffix) ? title : `${title}（${suffix}）`;
+  const trimmed = title.trim().replace(/[)）]$/, "");
+  return trimmed.endsWith(suffix) ? title : `${title}（${suffix}）`;
 }
 
 /** Type whose icon learners see: slides share the article icon, matching their shared label. */
