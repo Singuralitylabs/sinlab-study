@@ -276,13 +276,11 @@ export function AiChatPanel({
   const conversation = hasNewAnswer ? conversationToSave(turns) : null;
   const conversationSaved =
     conversationSaveState === "saved" && conversationSavedAt === answeredCount;
+  // A question still waiting for its answer counts even after the conversation was saved:
+  // switching away would throw away the answer it already used a chat for.
   const unsaved =
-    !conversationSaved &&
-    // A question still waiting for its answer counts too: switching away would throw away the
-    // answer it already used a chat for.
-    turns.some(
-      (turn) => !turn.restored && (turn.answer === null || saveStates[turn.id] !== "saved")
-    );
+    turns.some((turn) => !turn.restored && turn.answer === null) ||
+    (!conversationSaved && turns.some((turn) => !turn.restored && saveStates[turn.id] !== "saved"));
   const onUnsavedChange = embedded?.onUnsavedChange;
   useEffect(() => {
     onUnsavedChange?.(unsaved);

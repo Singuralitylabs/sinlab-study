@@ -132,6 +132,15 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     });
   };
 
+  const typeQuestion = async (text: string) => {
+    const textarea = panel()?.querySelector("textarea") as HTMLTextAreaElement;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+    await act(async () => {
+      setValue?.call(textarea, text);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
   const sendQuestion = async () => {
     const form = panel()?.querySelector("form") as HTMLFormElement;
     await act(async () => {
@@ -211,6 +220,31 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     );
     await sendQuestion();
     expect(panel()?.textContent).toContain("考え中");
+    const askButtons = [...container.querySelectorAll("button")].filter((b) =>
+      b.textContent?.includes("シンラビに聞く")
+    );
+    await act(async () => askButtons[1].click());
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("会話をまとめて残したあとに送った質問も、答えを待つ間は替える前に確かめる", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await render();
+    await act(async () => buttonByText("シンラビに聞く")?.click());
+    await sendQuestion();
+    await typeQuestion("もう一つ質問");
+    await sendQuestion();
+    await act(async () => buttonByText("この会話をまとめて残す")?.click());
+    expect(panel()?.textContent).toContain("会話を残しました");
+
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === "/api/ai-chat" && init?.method === "POST"
+        ? new Promise<Response>(() => {})
+        : new Response(JSON.stringify({ usage: { remaining: 10, limit: 20, period: "daily" } }))
+    );
+    await typeQuestion("三つ目の質問");
+    await sendQuestion();
     const askButtons = [...container.querySelectorAll("button")].filter((b) =>
       b.textContent?.includes("シンラビに聞く")
     );
