@@ -512,6 +512,36 @@ describe("分類はユーザーの操作だけで動く (#623)", () => {
     expect(state).toMatchObject({ reviewed: true, achieved: false, flaggedAgain: true });
   });
 
+  it("基準時刻より前に達成し、基準時刻より前にまた指摘された項目は要復習のまま", () => {
+    const reviews = [
+      flagged("2026-01-01T00:00:00Z", 1),
+      met("2026-01-02T00:00:00Z", 2),
+      flagged("2026-01-03T00:00:00Z", 3),
+    ];
+    expect(stateOf(reviews)).toMatchObject({ reviewed: false, achieved: false });
+    expect(countToReviewItems(deriveReviewListItems(reviews), new Map(), SINCE)).toBe(1);
+  });
+
+  it("基準時刻より前にまた指摘されたあと、基準時刻より前にもう一度達成した項目は復習済み", () => {
+    const state = stateOf([
+      flagged("2026-01-01T00:00:00Z", 1),
+      met("2026-01-02T00:00:00Z", 2),
+      flagged("2026-01-03T00:00:00Z", 3),
+      met("2026-01-04T00:00:00Z", 4),
+    ]);
+    expect(state).toMatchObject({
+      reviewed: true,
+      achieved: true,
+      reviewedAt: "2026-01-04T00:00:00Z",
+    });
+  });
+
+  it("基準時刻より前に「理解した」を押し、基準時刻より前にまた指摘された項目は要復習", () => {
+    const reviews = [flagged("2026-01-01T00:00:00Z"), flagged("2026-01-03T00:00:00Z", 3)];
+    const state = stateOf(reviews, { understoodAt: "2026-01-02T00:00:00Z", reopenedAt: null });
+    expect(state).toMatchObject({ reviewed: false, flaggedAgain: false });
+  });
+
   it("「理解した」のあとにまた指摘されても復習済みのまま。印だけ付く（形式の違う時刻も比べる）", () => {
     const reviews = [flagged("2026-07-01T00:00:00.000Z"), flagged("2026-07-03T00:00:00.000Z", 3)];
     const between = stateOf(reviews, {

@@ -28,7 +28,7 @@ const item = (
   overcome: false,
   scoreKind: "rubric",
   flaggedAt: "2026-01-01T00:00:00Z",
-  firstOvercomeAt: null,
+  overcomeStartedAt: null,
   contentTitle: `演習${contentId}`,
   themeId,
   themeName: `テーマ${themeId}`,

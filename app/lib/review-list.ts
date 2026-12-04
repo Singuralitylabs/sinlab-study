@@ -31,11 +31,11 @@ export type DerivedReviewItem = {
    */
   flaggedAt: string;
   /**
-   * When a later review first achieved this item (met, or the rubric key went away). Kept when the
-   * item is flagged again, because the release-time rule (resolveReviewItemState) needs to know
-   * whether it was 克服済み before review_list_manual_status_since().
+   * Start of the latest achieved stretch (met, or the rubric key went away). Kept when the item is
+   * flagged again, so together with flaggedAt the release-time rule (resolveReviewItemState) can
+   * tell whether the item was 克服済み at review_list_manual_status_since(), not merely ever.
    */
-  firstOvercomeAt: string | null;
+  overcomeStartedAt: string | null;
 };
 
 type ItemIdentity = string;
@@ -113,7 +113,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           overcome: false,
           scoreKind,
           flaggedAt: review.reviewedAt,
-          firstOvercomeAt: previous?.firstOvercomeAt ?? null,
+          overcomeStartedAt: previous?.overcomeStartedAt ?? null,
         });
         continue;
       }
@@ -125,7 +125,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
             items.set(id, {
               ...item,
               overcome: true,
-              firstOvercomeAt: item.firstOvercomeAt ?? review.reviewedAt,
+              overcomeStartedAt: item.overcome ? item.overcomeStartedAt : review.reviewedAt,
             });
           }
         }
@@ -144,7 +144,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           items.set(id, {
             ...item,
             overcome: true,
-            firstOvercomeAt: item.firstOvercomeAt ?? review.reviewedAt,
+            overcomeStartedAt: review.reviewedAt,
           });
         }
       }
@@ -252,19 +252,26 @@ export type ReviewItemState = {
  * timestamptz strings use different offset formats.
  */
 export function resolveReviewItemState(
-  item: Pick<DerivedReviewItem, "overcome" | "flaggedAt" | "firstOvercomeAt">,
+  item: Pick<DerivedReviewItem, "overcome" | "flaggedAt" | "overcomeStartedAt">,
   note: ReviewNoteState | undefined,
   manualStatusSince: string
 ): ReviewItemState {
+  // 克服済み at release: the latest achieved stretch began before it and no flag ended it before.
+  const overcomeAtRelease =
+    item.overcomeStartedAt !== null &&
+    isBefore(item.overcomeStartedAt, manualStatusSince) &&
+    (item.overcome || !isBefore(item.flaggedAt, manualStatusSince));
+  // Before release a later flag cancelled 「理解した」, so such a note was already 要復習 then.
+  const understoodStaleAtRelease =
+    note?.understoodAt != null &&
+    isBefore(note.understoodAt, item.flaggedAt) &&
+    isBefore(item.flaggedAt, manualStatusSince);
+
   let reviewedAt: string | null = null;
-  if (note?.understoodAt) {
+  if (note?.understoodAt && !understoodStaleAtRelease) {
     reviewedAt = note.understoodAt;
-  } else if (
-    !note?.reopenedAt &&
-    item.firstOvercomeAt &&
-    isBefore(item.firstOvercomeAt, manualStatusSince)
-  ) {
-    reviewedAt = item.firstOvercomeAt;
+  } else if (!note?.reopenedAt && overcomeAtRelease) {
+    reviewedAt = item.overcomeStartedAt;
   }
   const reviewed = reviewedAt !== null;
   return {
