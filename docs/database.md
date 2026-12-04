@@ -43,6 +43,9 @@ erDiagram
     learning_themes ||--o{ certificates : "1:N"
     users ||--o{ review_notes : "1:N"
     learning_contents ||--o{ review_notes : "1:N"
+    users ||--o{ learner_notes : "1:N"
+    learning_themes ||--o{ learner_notes : "0..N"
+    learning_contents ||--o{ learner_notes : "0..N"
     announcements ||--o{ announcement_reads : "1:N"
     users ||--o{ announcement_reads : "1:N"
     users ||--o{ playground_templates : "created_by"
@@ -290,7 +293,7 @@ Stripe Webhookイベントの処理権（claim）記録。`event.id`（`evt_...`
 復習リストの**項目自体は持たない**（`ai_reviews.review_json` から都度導出。[機能設計書](./specification.md)15章）。本人の一言メモと「理解した」チェックだけを保存する（#309）。
 
 - `user_id`（`users.id`、`ON DELETE CASCADE`）、`content_id`（`learning_contents.id`、`ON DELETE CASCADE`）
-- `requirement_key`（TEXT NULL）: 要件キー。**NULL はコンテンツ単位の自由記述メモ**（学習メモ）
+- `requirement_key`（TEXT NULL）: 要件キー。NULL はコンテンツ単位の自由記述メモ（旧「学習メモ」）。**#607 PR 2 で `learner_notes` へ複写し、アプリは読み書きしない**（行は残す）
 - `memo`（TEXT NULL、最大 500 文字。CHECK。超過はアプリが 400）
 - `understood_at`（TIMESTAMPTZ NULL）: 「理解した」チェック時刻。克服済み判定には使わない
 - 一意性: `UNIQUE INDEX (user_id, content_id, COALESCE(requirement_key, ''))`（NULL キーは 1 コンテンツ 1 行）
@@ -342,6 +345,18 @@ RLS は有効化しポリシーは作らない（`push_subscriptions` と同じ�
 
 受講生が「復習リストに残す」を押したシンラビの回答と、その直前の質問。`user_id`（`ON DELETE CASCADE`）、`content_id`（`ON DELETE CASCADE`）、`question`（1〜500文字。CHECK）、`answer`（1〜2,000文字。CHECK）、`created_at`。1人あたりの件数の上限（300件）はアプリが確かめる。
 
+### 3.31 learner_notes（自分のメモ）
+
+受講生が復習リスト・コンテンツ詳細の「復習リストに追加」で残すメモ（#607。[機能設計書](./specification.md)15章）。1人が何件でも持てる（上限 300 件はアプリが確かめる。`LEARNER_NOTES_MAX_PER_USER`）。
+
+- `user_id`（`ON DELETE CASCADE`）、`theme_id`（NULL 可。`learning_themes`、`ON DELETE CASCADE`）、`content_id`（NULL 可。`learning_contents`、`ON DELETE CASCADE`）
+- 置き場所: `theme_id` と `content_id` が両方あればそのコンテンツ、`theme_id` だけならテーマ全体、両方 NULL なら「その他」。CHECK で `content_id` があれば `theme_id` も必須。コンテンツがそのテーマに属することは INSERT の RLS が確かめる
+- `title`（1〜80 文字。CHECK）、`body`（2,000 文字まで。既定 `''`）、`created_at` / `updated_at`（トリガー）
+- 作成後に変えられるのは `title` / `body` だけ（`authenticated` の UPDATE は列単位で GRANT）
+- 作成時に、`review_notes` の `requirement_key IS NULL` で本文のある行を、タイトル「学習メモ」・テーマはコンテンツの属するテーマとして複写する（`20261203090000_add_learner_notes.sql`）。元の行は消さないため破壊的変更ではない
+- リリース手順: migration を当ててからデプロイまでの間に旧画面で書かれた学習メモは、複写から漏れる。デプロイの後に、同じ migration ファイルの末尾の INSERT（「copy existing free memos」以下）を SQL Editor でもう一度実行して拾う。`NOT EXISTS` で同じ本文は二重に入らない。間に旧画面で書き換えたメモは、別のメモとしてもう1件入る（消えはしない）。**再実行はデプロイ直後の1回だけにする**（本文で照合するため、デプロイ後に受講生が新画面で直した・消した「学習メモ」は、再実行すると元の本文でもう一度入る）
+- RLS は 6.23 節
+
 ### 3.30 playground_templates（コードを試す のひな形）
 
 運営が作り、短いリンク（`/playground/t/<slug>`）で配るコード一式（[機能設計書](./specification.md)18.3節）。**利用者が書いたコードは DB に持たない**（ブラウザの `localStorage` だけ。18.2節）。
@@ -364,6 +379,7 @@ RLS は有効化しポリシーは作らない（`push_subscriptions` と同じ�
 - `learning_contents.pdf_url` の部分インデックス `idx_learning_contents_pdf_url`（`pdf_url IS NOT NULL`）は、slides の Storage SELECT ポリシーの `EXISTS`（`pdf_url = storage.objects.name`）向け（6.8参照）
 - `announcements` は公開済み・未削除に絞った `published_at DESC` の部分インデックス（受講生向け一覧と、一斉送信の送信待ち抽出向け）、`announcement_reads` は `user_id`（未読件数の算出向け）
 - `review_notes` は `(user_id, content_id, COALESCE(requirement_key, ''))` の一意インデックス（NULL キーの自由記述を 1 コンテンツ 1 行に制限）と `user_id` / `content_id` の検索用
+- `learner_notes` は `(user_id, created_at)`（本人の一覧・件数）と、`theme_id` / `content_id`（外部キーの CASCADE 削除向け）
 - UNIQUE 制約が暗黙に作るインデックス（`user_progress(user_id, content_id)`・`ai_reviews(submission_id)`・`users(auth_id)`・`quiz_questions(content_id, display_order)` 等）と重複する covering インデックスは追加しない。`users(auth_id)` は RLS ヘルパー（5.2）の検索を賄う
 
 ---
@@ -551,6 +567,16 @@ INSERT / DELETE のポリシーは定義しない（行はマイグレーショ�
 | `ai_chat_saved_notes` | INSERT | 本人のみ | `user_id = (select get_user_id()) AND EXISTS (SELECT 1 FROM learning_contents lc WHERE lc.id = content_id)`（可視性は `learning_contents` の SELECT RLS に委ねる。お試しはお試し公開のコンテンツだけ） |
 
 `ai_chat_usage` の INSERT / UPDATE / DELETE は `authenticated` から REVOKE し、書き込みは `claim_ai_chat()`（service_role のみ EXECUTE。ユーザー単位の advisory lock の中で、回答待ちの `pending` 行があれば `busy`、無ければ数えて INSERT）と API の service_role だけにする。`ai_chat_settings` の INSERT / DELETE と `ai_chat_saved_notes` の UPDATE も REVOKE する。**admin / maintainer も他人の保存した回答は読めない**。定義は `20261117090000_add_ai_chat.sql`。
+
+### 6.23 learner_notes
+
+| 操作 | 対象 | 条件 |
+|:--|:--|:--|
+| SELECT / DELETE | 本人のみ | `user_id = (select get_user_id())` |
+| INSERT | 本人のみ | `user_id = (select get_user_id())` かつ、`theme_id` があれば `learning_themes` に、`content_id` があれば `learning_contents`（`learning_phases` 経由でその `theme_id` に属する）に EXISTS（可視性は各テーブルの SELECT RLS に委ねる。お試しはお試し公開のコンテンツだけ） |
+| UPDATE | 本人のみ | `user_id = (select get_user_id())`（USING / WITH CHECK とも）。列は `title` / `body` だけ GRANT |
+
+**admin / maintainer も他人のメモは読めない**。
 
 ### 6.22 playground_templates
 

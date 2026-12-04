@@ -58,7 +58,11 @@ import {
   QUIZ_MAX_QUESTIONS,
   QUIZ_TEXT_ANSWER_MAX_LENGTH,
 } from "@/app/constants/quiz";
-import { REVIEW_NOTE_MEMO_MAX_LENGTH } from "@/app/constants/review-list";
+import {
+  LEARNER_NOTE_BODY_MAX_LENGTH,
+  LEARNER_NOTE_TITLE_MAX_LENGTH,
+  REVIEW_NOTE_MEMO_MAX_LENGTH,
+} from "@/app/constants/review-list";
 import {
   MEMBERSHIP_TYPES,
   USER_MANAGEMENT_ACTIONS,
@@ -238,6 +242,44 @@ export const ReviewNoteUpsertSchema = z
 export const ReviewNoteDeleteSchema = z.object({
   contentId: ContentIdSchema,
   requirementKey: z.string().min(1).nullable(),
+});
+
+const LearnerNoteTitleSchema = z
+  .string({ message: "タイトルは文字列で指定してください" })
+  .trim()
+  .min(1, { message: "タイトルを入力してください" })
+  .max(LEARNER_NOTE_TITLE_MAX_LENGTH, {
+    message: `タイトルは${LEARNER_NOTE_TITLE_MAX_LENGTH}文字以内で入力してください`,
+  });
+
+const LearnerNoteBodySchema = z
+  .string({ message: "メモは文字列で指定してください" })
+  .trim()
+  .max(LEARNER_NOTE_BODY_MAX_LENGTH, {
+    message: `メモは${LEARNER_NOTE_BODY_MAX_LENGTH}文字以内で入力してください`,
+  });
+
+/** POST /api/learner-notes. Both null = その他; themeId only = テーマ全体. */
+export const LearnerNoteCreateSchema = z
+  .object({
+    themeId: PositiveIntSchema.nullable(),
+    contentId: ContentIdSchema.nullable(),
+    title: LearnerNoteTitleSchema,
+    body: LearnerNoteBodySchema,
+  })
+  .refine((value) => value.contentId === null || value.themeId !== null, {
+    message: "コンテンツを選ぶときはテーマも指定してください",
+  });
+
+/** PATCH /api/learner-notes. The theme / content cannot be changed after creation. */
+export const LearnerNoteUpdateSchema = z.object({
+  id: PositiveIntSchema,
+  title: LearnerNoteTitleSchema,
+  body: LearnerNoteBodySchema,
+});
+
+export const LearnerNoteDeleteSchema = z.object({
+  id: PositiveIntSchema,
 });
 
 export const SubmissionCreateSchema = z.object({

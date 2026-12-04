@@ -64,16 +64,42 @@ describe("復習リストの画面", () => {
           unovercome={[item(1, 1), item(2, 2, { understood: true, understoodAt: "2026-01-02Z" })]}
           overcome={[item(3, 1, { overcome: true })]}
           orphanMemos={[]}
-          freeMemos={[
-            {
-              contentId: 4,
-              contentTitle: "記事4",
-              themeId: 1,
-              themeName: "テーマ1",
-              href: "/learn/1/1/4",
-              memo: "自分で書いたメモ",
-            },
-          ]}
+          learnerNotes={{
+            notes: [
+              {
+                id: 40,
+                themeId: 1,
+                themeName: "テーマ1",
+                contentId: 4,
+                contentTitle: "記事4",
+                href: "/learn/1/1/4",
+                title: "自分で書いたメモ",
+                body: "本文",
+                createdAt: "2026-11-01T00:00:00Z",
+                updatedAt: "2026-11-01T00:00:00Z",
+              },
+              {
+                id: 41,
+                themeId: null,
+                themeName: "その他",
+                contentId: null,
+                contentTitle: null,
+                href: null,
+                title: "勉強の進め方",
+                body: "",
+                createdAt: "2026-11-02T00:00:00Z",
+                updatedAt: "2026-11-02T00:00:00Z",
+              },
+            ],
+            targets: [
+              {
+                themeId: 1,
+                themeName: "テーマ1",
+                contents: [{ contentId: 4, title: "記事4", href: "/learn/1/1/4" }],
+              },
+            ],
+            loadFailed: false,
+          }}
           savedChatNotes={null}
           themes={[
             { themeId: 1, themeName: "テーマ1" },
@@ -148,7 +174,7 @@ describe("復習リストの画面", () => {
   it("キーワードとテーマで絞り込める。記録のないテーマは選択肢に出ない", async () => {
     await render();
     const options = [...container.querySelectorAll("option")].map((o) => o.textContent);
-    expect(options).toEqual(["すべてのテーマ", "テーマ1", "テーマ2"]);
+    expect(options).toEqual(["すべてのテーマ", "テーマ1", "テーマ2", "その他"]);
 
     const input = container.querySelector('input[type="search"]') as HTMLInputElement;
     await act(async () => {
@@ -159,10 +185,47 @@ describe("復習リストの画面", () => {
     expect(container.textContent).toContain("条件に合う記録はありません");
   });
 
-  it("自分のメモタブに学習メモが並び、指定したタブで開ける", async () => {
+  it("自分のメモタブにテーマ別に並び、その他は最後。指定したタブで開ける", async () => {
     await render({ initialTab: "memo" });
-    expect(container.textContent).toContain("自分で書いたメモ");
+    expect(container.textContent).toContain("自分のメモ（2）");
+    const headings = [...container.querySelectorAll("h2")].map((h) => h.textContent);
+    expect(headings).toEqual(["テーマ1", "その他"]);
+  });
+
+  it("自分のメモを消すと一覧と件数から消え、タブを移っても戻らない", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 }))
+    );
+    await render({ initialTab: "memo" });
+    await act(async () => {
+      (container.querySelector('button[aria-label="削除"]') as HTMLElement).click();
+    });
+    expect(container.textContent).not.toContain("自分で書いたメモ");
+    await act(async () => buttonByText("AIレビューの指摘")?.click());
+    await act(async () => buttonByText("自分のメモ")?.click());
+    expect(container.textContent).not.toContain("自分で書いたメモ");
     expect(container.textContent).toContain("自分のメモ（1）");
+  });
+
+  it("その他で絞り込んだまま最後のその他のメモを消すと、すべてのテーマに戻る", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 }))
+    );
+    await render({ initialTab: "memo" });
+    const select = () => container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      select().value = "other";
+      select().dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(container.textContent).not.toContain("自分で書いたメモ");
+    await act(async () => {
+      (container.querySelector('button[aria-label="削除"]') as HTMLElement).click();
+    });
+    expect(container.textContent).not.toContain("勉強の進め方");
+    expect(container.textContent).toContain("自分で書いたメモ");
+    expect(select().value).toBe("");
   });
 
   it("シンラビのタブが無いときに chat を指定されたら、AIレビューの指摘を開く", async () => {

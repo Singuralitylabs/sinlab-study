@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { PageTitle } from "@/app/components/PageTitle";
 import { isAiChatEnabled } from "@/app/constants/ai-chat";
 import {
+  buildLearnerNotesForUser,
   buildReviewListForUser,
   buildSavedChatNotesForUser,
 } from "@/app/services/api/review-list-server";
@@ -26,8 +27,12 @@ export default async function ReviewListPage({
   const { tab } = await searchParams;
   const initialTab = TABS.find((candidate) => candidate === tab) ?? "ai";
 
-  const [{ unovercome, overcome, orphanMemos, freeMemos, themes, error }, saved] =
-    await Promise.all([buildReviewListForUser(userId), buildSavedChatNotesForUser(userId)]);
+  const [{ unovercome, overcome, orphanMemos, themes, error }, saved, learnerNotes] =
+    await Promise.all([
+      buildReviewListForUser(userId),
+      buildSavedChatNotesForUser(userId),
+      buildLearnerNotesForUser(userId),
+    ]);
   // Saved answers stay visible after the chat is switched off (#569 17.1).
   const savedChatNotes =
     isAiChatEnabled() || saved.notes.length > 0 || saved.error
@@ -50,7 +55,11 @@ export default async function ReviewListPage({
           unovercome={unovercome}
           overcome={overcome}
           orphanMemos={orphanMemos}
-          freeMemos={freeMemos}
+          learnerNotes={{
+            notes: learnerNotes.notes,
+            targets: learnerNotes.targets,
+            loadFailed: learnerNotes.error !== null,
+          }}
           savedChatNotes={savedChatNotes}
           themes={themes}
           initialTab={initialTab}

@@ -61,7 +61,6 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
           unovercome={[]}
           overcome={[]}
           orphanMemos={[]}
-          freeMemos={[]}
           savedChatNotes={{ notes: [note(1), note(2), note(3)], loadFailed: false }}
         />
       );

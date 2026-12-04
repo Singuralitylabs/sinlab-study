@@ -98,7 +98,24 @@ export function ReviewNoteMemoField({
           {memo.length}/{REVIEW_NOTE_MEMO_MAX_LENGTH}
           {saving ? " · 保存中…" : savedFlash ? " · 保存しました" : null}
         </span>
-        {error && <span className="text-destructive">{error}</span>}
+        <span className="flex items-center gap-2">
+          {error && <span className="text-destructive">{error}</span>}
+          {lastSavedMemo !== "" && !saving && (
+            <button
+              type="button"
+              className="underline-offset-2 hover:text-foreground hover:underline"
+              // Keep focus in the textarea: its blur would save the typed text first and remove
+              // this button before the click lands.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setMemo("");
+                void save("");
+              }}
+            >
+              メモを消す
+            </button>
+          )}
+        </span>
       </div>
     </div>
   );
