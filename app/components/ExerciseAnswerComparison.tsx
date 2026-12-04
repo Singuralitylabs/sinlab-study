@@ -9,6 +9,7 @@ import {
   SubmissionFileLabel,
   type SubmissionPreviewSource,
 } from "@/app/components/SubmissionCodeBlock";
+import { type ChangedLines, diffChangedLines, isLineDiffTarget } from "@/app/lib/line-diff";
 import {
   type ComparisonRow,
   pairSubmissionWithReference,
@@ -112,6 +113,19 @@ export function ExerciseAnswerComparison({
     );
   } else {
     const rows = url === null ? pairSubmissionWithReference(files, referenceAnswer) : null;
+    const rowDiffs = rows?.map((row) =>
+      row.submission && row.reference?.content && isLineDiffTarget(row.submission)
+        ? diffChangedLines(row.submission.content, row.reference.content)
+        : null
+    );
+    // Several files against one whole answer would mark nearly every line, so only a lone file.
+    const wholeDiff =
+      !rows && url === null && files.length === 1 && isLineDiffTarget(files[0])
+        ? diffChangedLines(files[0].content, referenceAnswer)
+        : null;
+    const hasMarks = [...(rowDiffs ?? []), wholeDiff].some(
+      (diff) => diff && (diff.submission.includes(true) || diff.reference.includes(true))
+    );
     main = (
       <section className={hasPreview ? "mb-4" : "mb-6"} aria-label="提出内容と模範回答の比較">
         <div className="grid grid-cols-2 gap-4">
@@ -133,8 +147,19 @@ export function ExerciseAnswerComparison({
               閉じる
             </Button>
           </div>
+          {hasMarks && (
+            // Lines can differ in a correct answer (another valid way to write it), so the colour
+            // must not read as "wrong".
+            <p className="col-span-2 -mt-2 text-xs text-muted-foreground">
+              <span
+                aria-hidden="true"
+                className={cn("mr-1.5 inline-block h-3 w-3 rounded-sm align-middle", MARK_CLASS)}
+              />
+              色の付いた行は、模範回答と違うところです。違っていても正解のことがあります。
+            </p>
+          )}
           {rows ? (
-            <ComparisonRows rows={rows} />
+            <ComparisonRows rows={rows} diffs={rowDiffs ?? []} />
           ) : url !== null ? (
             <>
               <div className="min-w-0">
@@ -145,7 +170,7 @@ export function ExerciseAnswerComparison({
               </div>
             </>
           ) : (
-            <WholeAnswerRow files={files} referenceAnswer={referenceAnswer} />
+            <WholeAnswerRow files={files} referenceAnswer={referenceAnswer} diff={wholeDiff} />
           )}
         </div>
       </section>
@@ -240,12 +265,38 @@ function LabelSpacer() {
  */
 const ROW_CLASS = "col-span-2 grid grid-cols-subgrid gap-y-0";
 
+// Amber, not red/green: the marks show "different", not "wrong" or "right".
+const MARK_CLASS = "bg-amber-200/60 dark:bg-amber-400/25";
+
+/** Each line is its own block so a differing line can carry a background across the full width. */
+function MarkedPre({ text, marks }: { text: string; marks: boolean[] | null }) {
+  if (!marks?.includes(true)) {
+    return <pre className={PRE_WRAP}>{text}</pre>;
+  }
+  const lines = text.split("\n");
+  return (
+    <pre className={PRE_WRAP}>
+      {lines.map((line, index) => (
+        // The "\n" stays inside each span: copy turns block boundaries into a single line break,
+        // so without it every blank line would vanish from pasted code. A trailing newline inside a
+        // block adds no extra line; min-h-lh keeps an empty line one line tall.
+        // biome-ignore lint/suspicious/noArrayIndexKey: lines are derived once from fixed text
+        <span key={index} className={cn("-mx-4 block min-h-lh px-4", marks[index] && MARK_CLASS)}>
+          {index < lines.length - 1 ? `${line}\n` : line}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
 function WholeAnswerRow({
   files,
   referenceAnswer,
+  diff,
 }: {
   files: CodeFile[];
   referenceAnswer: string;
+  diff: ChangedLines | null;
 }) {
   // A lone unnamed file has no label in SubmissionCodeBlock either.
   const showLabels = !(files.length === 1 && !files[0].filename);
@@ -260,19 +311,29 @@ function WholeAnswerRow({
           // biome-ignore lint/suspicious/noArrayIndexKey: read-only list, filename may repeat
           <div key={`${index}-${file.filename}`} className="min-w-0">
             {showLabels && index > 0 && <SubmissionFileLabel file={file} index={index} />}
-            <pre className={PRE_WRAP}>{file.content}</pre>
+            <MarkedPre
+              text={file.content}
+              marks={index === 0 ? (diff?.submission ?? null) : null}
+            />
           </div>
         ))}
       </div>
       <div className="min-w-0">
-        <pre className={PRE_WRAP}>{referenceAnswer}</pre>
+        <MarkedPre text={referenceAnswer} marks={diff?.reference ?? null} />
       </div>
     </div>
   );
 }
 
-function ComparisonRows({ rows }: { rows: ComparisonRow[] }) {
+function ComparisonRows({
+  rows,
+  diffs,
+}: {
+  rows: ComparisonRow[];
+  diffs: (ChangedLines | null)[];
+}) {
   return rows.map((row, rowIndex) => {
+    const diff = diffs[rowIndex] ?? null;
     const submission = row.submission && row.submissionIndex !== null ? row.submission : null;
     const referenceName = row.reference?.filename ?? null;
     const hasLabel = Boolean(submission) || Boolean(referenceName);
@@ -295,10 +356,12 @@ function ComparisonRows({ rows }: { rows: ComparisonRow[] }) {
           )}
         </div>
         <div className="min-w-0">
-          {submission && <pre className={PRE_WRAP}>{submission.content}</pre>}
+          {submission && <MarkedPre text={submission.content} marks={diff?.submission ?? null} />}
         </div>
         <div className="min-w-0">
-          {row.reference?.content && <pre className={PRE_WRAP}>{row.reference.content}</pre>}
+          {row.reference?.content && (
+            <MarkedPre text={row.reference.content} marks={diff?.reference ?? null} />
+          )}
         </div>
       </div>
     );
