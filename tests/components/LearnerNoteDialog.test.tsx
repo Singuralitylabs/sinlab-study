@@ -8,30 +8,27 @@ import { LearnerNoteDialog } from "@/app/components/learner-notes/LearnerNoteDia
 import { contentTitleWithType } from "@/app/constants/content";
 import type { LearnerNoteTarget } from "@/app/lib/learner-notes";
 
-const content = (contentId: number, phaseId: number, title: string) => ({
-  contentId,
-  title,
-  href: `/learn/1/${phaseId}/${contentId}`,
-  phaseId,
-  phaseName: `フェーズ${phaseId}`,
-});
-
 const targets: LearnerNoteTarget[] = [
   {
     themeId: 1,
     themeName: "テーマ1",
-    contents: [
-      content(10, 1, contentTitleWithType("HTMLの基本", "video")),
-      content(11, 1, contentTitleWithType("HTMLの基本", "slide")),
-      content(12, 1, contentTitleWithType("HTMLの基本の解説記事", "text")),
-      content(13, 1, contentTitleWithType("HTMLの基本 演習（演習）", "exercise")),
-      content(20, 2, contentTitleWithType("CSSの基本", "video")),
-      content(21, 2, contentTitleWithType("CSSの基本", "exercise")),
-    ],
+    contents: [{ contentId: 10, title: "HTMLの基本（動画）", href: "/learn/1/1/10" }],
   },
 ];
 
-describe("自分のメモを追加するときのコンテンツ選び", () => {
+describe("contentTitleWithType", () => {
+  it("同じ名前の動画・スライドを種類で見分け、すでに種類で終わる名前には重ねない", () => {
+    expect(contentTitleWithType("HTMLの基本", "video")).toBe("HTMLの基本（動画）");
+    expect(contentTitleWithType("HTMLの基本", "slide")).toBe("HTMLの基本（スライド）");
+    expect(contentTitleWithType("HTMLの基本の解説記事", "text")).toBe("HTMLの基本の解説記事");
+    expect(contentTitleWithType("基礎文法1（動画）", "video")).toBe("基礎文法1（動画）");
+    expect(contentTitleWithType("基礎文法1（動画）", "slide")).toBe(
+      "基礎文法1（動画）（スライド）"
+    );
+  });
+});
+
+describe("復習リストで自分のメモを追加する", () => {
   let container: HTMLDivElement;
   let root: Root;
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -102,38 +99,17 @@ describe("自分のメモを追加するときのコンテンツ選び", () => {
     };
   };
 
-  it("フェーズを選ぶまではコンテンツを選べず、そのまま保存するとテーマ全体のメモになる", async () => {
+  it("選ぶのはテーマだけで、コンテンツには紐付けない", async () => {
     await render();
-    expect(optionTexts("learner-note-phase")).toEqual([
-      "選ばない（テーマ全体のメモ）",
-      "フェーズ1",
-      "フェーズ2",
-    ]);
-    expect(select("learner-note-content").disabled).toBe(true);
-    expect(await submit()).toMatchObject({ themeId: 1, contentId: null });
+    expect(document.getElementById("learner-note-phase")).toBeNull();
+    expect(document.getElementById("learner-note-content")).toBeNull();
+    expect(optionTexts("learner-note-theme")).toEqual(["テーマ1", "その他"]);
+    expect(await submit()).toEqual({ themeId: 1, contentId: null, title: "メモ", body: "" });
   });
 
-  it("フェーズを選ぶと、そのフェーズのコンテンツだけを種類付きで出し、最初のものを選ぶ", async () => {
+  it("「その他」はテーマなし", async () => {
     await render();
-    await change("learner-note-phase", "1");
-    expect(optionTexts("learner-note-content")).toEqual([
-      "HTMLの基本（動画）",
-      "HTMLの基本（スライド）",
-      "HTMLの基本の解説記事",
-      "HTMLの基本 演習（演習）",
-    ]);
-    expect(select("learner-note-content").value).toBe("10");
-
-    await change("learner-note-content", "11");
-    expect(await submit()).toMatchObject({ themeId: 1, contentId: 11 });
-  });
-
-  it("テーマを替えるとフェーズとコンテンツを選び直す", async () => {
-    await render();
-    await change("learner-note-phase", "2");
     await change("learner-note-theme", "other");
-    expect(select("learner-note-phase").value).toBe("");
-    expect(select("learner-note-phase").disabled).toBe(true);
     expect(await submit()).toMatchObject({ themeId: null, contentId: null });
   });
 });

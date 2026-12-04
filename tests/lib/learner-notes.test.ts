@@ -12,8 +12,6 @@ const meta = (contentId: number, themeId: number) => ({
   title: `コンテンツ${contentId}`,
   themeId,
   themeName: `テーマ${themeId}`,
-  phaseId: 1,
-  phaseName: "フェーズ1",
   href: `/learn/${themeId}/1/${contentId}`,
 });
 

@@ -23,7 +23,10 @@ import { Textarea } from "@/components/ui/textarea";
 const OTHER_THEME_VALUE = "other";
 
 export type LearnerNoteDialogMode =
-  /** Learner picks the theme (or その他) and, optionally, a content. */
+  /**
+   * Learner picks the theme (or その他) only. Notes about one content are written from that
+   * content's page; offering every content here made the list page's picker long and confusing.
+   */
   | { kind: "pick"; targets: LearnerNoteTarget[]; defaultThemeId: number | null }
   /** Fixed to one content (content detail page). */
   | { kind: "fixed"; themeId: number; contentId: number; label: string }
@@ -44,8 +47,6 @@ export function LearnerNoteDialog({
   onSaved: (note: LearnerNoteRow) => void;
 }) {
   const [themeValue, setThemeValue] = useState("");
-  const [phaseValue, setPhaseValue] = useState("");
-  const [contentValue, setContentValue] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
@@ -68,21 +69,11 @@ export function LearnerNoteDialog({
     }
     setTitle("");
     setBody("");
-    setPhaseValue("");
-    setContentValue("");
     if (mode.kind === "pick") {
       const first = mode.defaultThemeId ?? mode.targets[0]?.themeId ?? null;
       setThemeValue(first === null ? OTHER_THEME_VALUE : String(first));
     }
   }, [open]);
-
-  const pickedTarget =
-    mode.kind === "pick" && themeValue !== OTHER_THEME_VALUE
-      ? mode.targets.find((target) => String(target.themeId) === themeValue)
-      : undefined;
-  const phases = pickedTarget ? phasesOf(pickedTarget) : [];
-  const phaseContents =
-    pickedTarget?.contents.filter((content) => String(content.phaseId) === phaseValue) ?? [];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -100,8 +91,7 @@ export function LearnerNoteDialog({
       };
     } else {
       const themeId = themeValue === OTHER_THEME_VALUE ? null : Number(themeValue);
-      const contentId = themeId === null || contentValue === "" ? null : Number(contentValue);
-      request = { method: "POST", payload: { themeId, contentId, title, body } };
+      request = { method: "POST", payload: { themeId, contentId: null, title, body } };
     }
 
     setSaving(true);
@@ -132,7 +122,7 @@ export function LearnerNoteDialog({
   const headerTitle = mode.kind === "edit" ? "メモを編集" : "復習リストに追加";
   const description =
     mode.kind === "pick"
-      ? "テーマを選び、決まったコンテンツのメモならフェーズとコンテンツも選んでください。どのテーマにも入らないメモは「その他」を選びます。"
+      ? "テーマを選んでください。どのテーマにも入らないメモは「その他」を選びます。コンテンツについてのメモは、そのコンテンツの画面から追加できます。"
       : `${mode.label} のメモです。`;
 
   return (
@@ -145,77 +135,22 @@ export function LearnerNoteDialog({
           </DialogHeader>
 
           {mode.kind === "pick" && (
-            <>
-              <div className="grid gap-1.5">
-                <Label htmlFor="learner-note-theme">テーマ</Label>
-                <select
-                  id="learner-note-theme"
-                  value={themeValue}
-                  onChange={(event) => {
-                    setThemeValue(event.target.value);
-                    setPhaseValue("");
-                    setContentValue("");
-                  }}
-                  className={selectClassName}
-                >
-                  {mode.targets.map((target) => (
-                    <option key={target.themeId} value={target.themeId}>
-                      {target.themeName}
-                    </option>
-                  ))}
-                  <option value={OTHER_THEME_VALUE}>その他</option>
-                </select>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="learner-note-phase">フェーズ（任意）</Label>
-                <select
-                  id="learner-note-phase"
-                  value={phaseValue}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setPhaseValue(next);
-                    // A phase is only a filter: picking one picks its first content, so a memo
-                    // never ends up theme-wide just because the second select was left alone.
-                    const first = pickedTarget?.contents.find(
-                      (content) => String(content.phaseId) === next
-                    );
-                    setContentValue(first ? String(first.contentId) : "");
-                  }}
-                  disabled={!pickedTarget}
-                  className={selectClassName}
-                >
-                  <option value="">
-                    {pickedTarget ? "選ばない（テーマ全体のメモ）" : "（選べません）"}
+            <div className="grid gap-1.5">
+              <Label htmlFor="learner-note-theme">テーマ</Label>
+              <select
+                id="learner-note-theme"
+                value={themeValue}
+                onChange={(event) => setThemeValue(event.target.value)}
+                className={selectClassName}
+              >
+                {mode.targets.map((target) => (
+                  <option key={target.themeId} value={target.themeId}>
+                    {target.themeName}
                   </option>
-                  {phases.map((phase) => (
-                    <option key={phase.phaseId} value={phase.phaseId}>
-                      {phase.phaseName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="learner-note-content">コンテンツ</Label>
-                <select
-                  id="learner-note-content"
-                  value={contentValue}
-                  onChange={(event) => setContentValue(event.target.value)}
-                  disabled={phaseContents.length === 0}
-                  className={selectClassName}
-                >
-                  {phaseContents.length === 0 && (
-                    <option value="">
-                      {pickedTarget ? "フェーズを選ぶと選べます" : "（選べません）"}
-                    </option>
-                  )}
-                  {phaseContents.map((content) => (
-                    <option key={content.contentId} value={content.contentId}>
-                      {content.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </>
+                ))}
+                <option value={OTHER_THEME_VALUE}>その他</option>
+              </select>
+            </div>
           )}
 
           <div className="grid gap-1.5">
@@ -275,16 +210,4 @@ export async function deleteLearnerNote(id: number): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** The target's phases in learning order (its contents already are). */
-function phasesOf(target: LearnerNoteTarget): { phaseId: number; phaseName: string }[] {
-  const phases: { phaseId: number; phaseName: string }[] = [];
-  const seen = new Set<number>();
-  for (const content of target.contents) {
-    if (seen.has(content.phaseId)) continue;
-    seen.add(content.phaseId);
-    phases.push({ phaseId: content.phaseId, phaseName: content.phaseName });
-  }
-  return phases;
 }
