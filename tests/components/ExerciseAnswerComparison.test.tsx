@@ -32,16 +32,34 @@ describe("ExerciseAnswerComparison の初期表示", () => {
     const html = render({});
     expect(html).toContain("提出内容");
     expect(html).toContain("console.log(1)");
-    expect(html).toContain("模範回答を見る");
-    expect(html).toContain("<details");
-    expect(html).not.toContain(" open=");
     expect(html).not.toContain("提出内容と模範回答の比較");
+    // The answer stays in the DOM but hidden until opened.
+    expect(html).toMatch(/<section[^>]*hidden=""[^>]*aria-label="模範回答"/);
   });
 
-  it("模範回答がないときは折りたたみを出さない", () => {
+  it("開くボタンは提出内容の見出しの右（広い画面だけ）と、提出内容の下の 2 か所に出す", () => {
+    const html = render({});
+    const buttons = html.match(/<button[^>]*aria-expanded="false"[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(2);
+    expect(html.match(/模範回答を見る/g)).toHaveLength(2);
+    // The heading one is CSS-hidden below 1280px, where the answer opens below the submission.
+    expect(buttons[0]).toContain("hidden xl:inline-flex");
+    expect(buttons[1]).not.toContain("xl:inline-flex");
+    const sectionId = html.match(/<section id="([^"]+)"/)?.[1];
+    expect(sectionId).toBeTruthy();
+    for (const button of buttons) {
+      expect(button).toContain(`aria-controls="${sectionId}"`);
+    }
+    expect(html.indexOf("模範回答を見る")).toBeLessThan(html.indexOf("console.log(1)"));
+    expect(html.lastIndexOf("模範回答を見る")).toBeGreaterThan(html.indexOf("console.log(1)"));
+    expect(html).toContain("自分で考えてから開くのがおすすめです");
+  });
+
+  it("模範回答がないときはボタンも案内も出さない", () => {
     const html = render({ referenceAnswer: null });
     expect(html).toContain("console.log(1)");
     expect(html).not.toContain("模範回答を見る");
+    expect(html).not.toContain("おすすめです");
   });
 
   it("URL の提出は URL を出す", () => {
