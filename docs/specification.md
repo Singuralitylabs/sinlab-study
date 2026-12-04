@@ -1165,7 +1165,7 @@ RPC `get_weekly_funnel(weeks int)`（アプリは `resolveWeeklyFunnelWeeks()` �
 - `/upgrade/success`: Checkoutから戻った直後の決済確認・完了表示（2.11）
 - `/certificates` / `/certificates/[id]`: 修了証の一覧と表示（本登録の member のみ。13章）
 - `/playground` / `/playground/t/[slug]`: コードを試す（ひな形のリンク）。18章
-- `/review-list`: 復習リスト（未克服 / 克服済み。`role = member` のみ。15章）
+- `/review-list`: 復習リスト（AIレビューの指摘・自分のメモ・シンラビに聞いたこと。`role = member` のみ。15章）
 - `/announcements` / `/announcements/[id]`: お知らせの一覧（未読表示。サイドナビ「お知らせ」に未読件数のバッジ）・詳細（開くと既読を記録）（11章）
 - `/settings`: プロフィール・通知・プランの**同じ大きさの3タイル**（#420。#409 の1カード構成を置き換え）。各タイルに現在値を出し、プロフィール／通知はモーダルで編集、プランは `/upgrade` へ遷移する（入口ラベルは「プランの確認・変更」。#394）。通知タイルは送り先と案内メールの配信オン／オフを要約し、確認待ちがあるときはタイル上でも分かる。通知モーダルに `NotificationEmailForm`・`EmailPreferencesForm`・停止できる／できないメールの説明・プライバシーポリシーへのリンクを入れる。案内メールは配信状態（配信中 / 停止中と停止日時）の確認と停止・再開（10.8節）。各フォームの保存は項目ごとに独立したまま。モーダルは Radix Dialog（Esc・フォーカストラップ・タイトル／説明）。サイドナビのログアウトの上に「設定」として全ロールへ表示する。表示名は `users.display_name` の1つを画面・管理画面・修了証で共用する（修了証用の氏名は別に持たない）。画面は本人の行を通常クライアントで SELECT して入力欄に出し、保存は `PATCH /api/settings/profile`（`{ "displayName": string }`）で行う。`getServerAuth()` で本人を特定し、未認証 401・`userId` なし 403・`active` / `trial` 以外（`rejected` を含む）403・検証失敗 400。更新は `updateUserDisplayName()` が service_role で本人の行の `display_name` だけを書く（RLS に本人 UPDATE は足さない。ボディの `role` や `userId` は書かない）。前後の空白を除いて空でないこと、`DISPLAY_NAME_MAX_LENGTH`（50）以内、改行などの制御文字を含まないこと。ゼロ幅スペースや双方向制御などの書式文字は保存前に除き（絵文字の ZWJ は、他に文字があるときだけ残す）、除いた結果が空なら空として拒否する。画面は同じ `parseDisplayName()` で拒否する。保存後は `router.refresh()` でサーバー描画の表示名を取り直す。修了証には発行時点の名前が印字され、発行済みの修了証には反映されない（13.2節）
 - `/settings` の通知の送り先: ログイン用の `users.email` は表示するだけで変更しない。今の送り先は `notification_email`（NULL ならログイン用）。変更は `POST /api/settings/notification-email`（`{ "email": string }`）で確認メールを送り、リンクの確認画面で確定するまで `notification_email` は変わらない。`getServerAuth()` で本人を特定し、未認証 401・`userId` なし 403・`active` / `trial` 以外 403・形式不正 400・現在と同じアドレス 400・直近24時間の確認メールが `NOTIFICATION_EMAIL_CONFIRM_LIMIT` を超えたら 429。更新は service_role で本人の行の確認待ち列だけを書く（RLS に本人 UPDATE は足さない。`users.email` は書かない）。確認は `GET`（画面のみ）と `POST /api/settings/notification-email/verify?token=...`（確定）。ログインは要らない。確定後・失敗時の HTML には `/settings?notification_email=`（`confirmed` / `expired` / `invalid` / `error`。`NOTIFICATION_EMAIL_RESULT`）へのリンクを付け、**ログイン済みのブラウザ**で開いたときに設定画面が同じクエリで結果バナーを出す（未ログインだと `/login` へ飛びクエリは落ちるが、結果文言は verify の HTML 側に残る。#420）。プロフィール／通知モーダルを開くとクエリを外し、古いバナーが再手続き後に残らないようにする。解除は `DELETE /api/settings/notification-email` で `notification_email` を NULL に戻し、それまでの送り先へ変更通知を送る。確認待ちの取り消しは `POST /api/settings/notification-email/cancel`。画面には「お支払いに関するメールは Stripe から登録時のアドレスに届きます」と出す（2.11節。Stripe の Customer のアドレスは変えない）
@@ -1710,7 +1710,7 @@ AI レビューで指摘された「部分的 / 未達成」の要件を、受�
 | 識別子 | `rubric` / `estimated` とも `(content_id, requirement key)` |
 | `estimated` の扱い | 同じコンテンツに `rubric` レビューが1件でもあれば、`estimated` 由来の項目は表示しない（rubric 優先）。未克服の open 項目は**コンテンツごとの最新 `estimated` レビューだけ**を表示し、古い `estimated` の項目は置き換える（消えたキーを克服済みにはしない。AI がレビューごとにキー名を変えやすいため）。置き換えで一覧から外れたキーに紐づく `review_notes` は削除せず、「メモのみ（以前のレビュー）」として残す |
 | 克服済み | 同じ `(content_id, key)` について、より新しいレビュー（`estimated` または `rubric`）で `met` になった。`rubric` のみ、同じ kind の新しいレビューにその `key` が無いときも克服（採点基準版変更）。`estimated` でキーが消えただけでは克服にしない。`rubric` が現れて `estimated` が非表示になる場合も一覧から外す |
-| 「理解した」 | `review_notes.understood_at`。自己申告のみで、克服済みの判定には使わない（未克服タブに残し、見た目を薄くする） |
+| 「理解した」 | `review_notes.understood_at`。自己申告のみで、克服済みの判定には使わない。未克服のうち「理解した」が有効なものを「復習済み」、それ以外を「要復習」と呼ぶ。**有効なのは、その項目を最後に partial / unmet にしたレビューの `reviewed_at`（`flaggedAt`）以降に付けた場合だけ**（あとの提出で同じ要件がまた指摘されたら要復習に戻る。`understood_at` は消さない）。判定は `isReviewItemUnderstood()`、件数は `countToReviewItems()` / `countVisibleToReview()`（`app/lib/review-list.ts`）に一本化し、タブ・ホーム・週次メールで同じ関数を使う（#607） |
 
 並びはテーマ → コンテンツの学習順（`buildThemeContentOrder()` / テーマ別進捗と同じ骨格）。テーマ見出しを付ける。
 
@@ -1729,15 +1729,17 @@ AI レビューで指摘された「部分的 / 未達成」の要件を、受�
 
 ### 15.4 画面
 
-- **`/review-list`**: サイドナビ「復習リスト」（`role = member` のみ）。未克服 / 克服済みタブ（シンラビ AI チャットで保存した回答は「シンラビに聞いたこと」タブ。17.7節）。各項目にコンテンツ名（リンク）、要件名、AI コメント（最新）、一言メモ、「理解した」。現在の未克服・克服済みに無い `requirement_key` のメモは「メモのみ（以前のレビュー）」に出す（`estimated` 置き換え後の orphan）。メモありのコンテンツ（自由記述）も表示
+- **`/review-list`**: サイドナビ「復習リスト」（`role = member` のみ）。上から、使い方カード（3種類の記録それぞれの「何が入るか」「どう増えるか」。初回は開き、閉じると `localStorage` に覚えて次回から畳む。読めなければ開く）、キーワード検索とテーマの絞り込み（記録のあるテーマだけ。クライアント側で絞る）、タブ「AIレビューの指摘（要復習の件数）」「自分のメモ（N）」「シンラビに聞いたこと（N）」（17.7節）。各タブの下に1行の説明、空のときは「どこで何を押すと増えるか」を出す。`?tab=ai|memo|chat` で開くタブを指定できる（チャットの保存後の案内が `chat` を使う）
+  - **AIレビューの指摘**: 「要復習 / 復習済み / 克服済み」の切り替え。各項目にコンテンツ名（リンク）、要件名、AI コメント（最新）。要復習・復習済みには一言メモ、「理解した」（要復習）または「要復習に戻す」（復習済み）、「もう一度解く」（コンテンツへのリンク）。克服済みはメモを読み取り専用で出す。現在の未克服・克服済みに無い `requirement_key` のメモは、このタブの下に「メモのみ（以前のレビュー）」として出す（`estimated` 置き換え後の orphan）
+  - **自分のメモ**: コンテンツ単位の学習メモ（`requirement_key = NULL`）をテーマごとに学習順で出す
 - **コンテンツ詳細**: `role = member` のときだけ、`AIReviewDisplay` の `partial` / `unmet` 行に「復習リストに追加されました」とメモ欄、下部に「学習メモ」を出す（admin / maintainer には出さない）
-- **ホーム**: `isLearnerRole()` のときだけ、未克服が 1 件以上なら「復習リストに N 件」を 1 行で表示（大きなカードは増やさない）。件数用のレビュー取得はホーム学習データと並行で開始する
+- **ホーム**: `isLearnerRole()` のときだけ、要復習が 1 件以上なら「復習リストに N 件」を 1 行で表示（大きなカードは増やさない）。件数用のレビューと `review_notes` の取得はホーム学習データと並行で開始する。`review_notes` の取得に失敗したときは「理解した」を無いものとして数える
 
 ### 15.5 週次進捗メール
 
-本文に「復習リストに未克服の項目が N 件あります」を 1 行添える（プレースホルダー `{{review_list_line}}`。0 件なら空にして行ごと出さない）。対象抽出・送信条件は変えない（10.7節）。件数は公開中・可視コンテンツ上の未克服だけを数え、復習リスト画面と同じ分母にする。**`email_templates` に `weekly_digest` の上書き行がある環境では、保存済み本文に `{{review_list_line}}` を追記する必要がある**（10.11節: 上書きがあればコード既定値は使わない。`active_themes` と同様。管理画面 `/admin/emails/templates` のプレースホルダー一覧にも載る）。
+本文に「復習リストに要復習の項目が N 件あります」を 1 行添える（プレースホルダー `{{review_list_line}}`。0 件なら空にして行ごと出さない）。対象抽出・送信条件は変えない（10.7節）。件数は公開中・可視コンテンツ上の要復習（未克服で「理解した」が有効でないもの）だけを数え、復習リスト画面と同じ関数・分母にする。**`email_templates` に `weekly_digest` の上書き行がある環境では、保存済み本文に `{{review_list_line}}` を追記する必要がある**（10.11節: 上書きがあればコード既定値は使わない。`active_themes` と同様。管理画面 `/admin/emails/templates` のプレースホルダー一覧にも載る）。
 
-**service_role 例外（digest 件数）**: Cron にユーザーセッションが無いため、未克服件数だけは `ai_reviews.review_json` を service_role で読む（`user_id` フィルタ付き。受講生向け配信の2経路は増やさない）。取得に失敗したら warn/error ログを出し、全員分を 0 件として本文だけ続行する（digest 全体を abort しない）。読む列は導出に必要な `id, score_kind, review_json, reviewed_at, created_at, status` と提出側の `user_id, content_id` に限る。
+**service_role 例外（digest 件数）**: Cron にユーザーセッションが無いため、要復習件数だけは `ai_reviews.review_json` と `review_notes` の「理解した」を service_role で読む（`user_id` フィルタ付き。受講生向け配信の2経路は増やさない）。`review_notes` は `user_id, content_id, requirement_key, understood_at` だけを、`understood_at IS NOT NULL` の行に絞って読む（メモ本文は読まない）。取得に失敗したら warn/error ログを出し、全員分を 0 件として本文だけ続行する（digest 全体を abort しない）。読む列は導出に必要な `id, score_kind, review_json, reviewed_at, created_at, status` と提出側の `user_id, content_id` に限る。
 
 ## 16. フィードバック機能（#392 段階1）
 
@@ -1843,8 +1845,8 @@ AI レビューで指摘された「部分的 / 未達成」の要件を、受�
 - **本文**: 受講生の質問とシンラビの吹き出し（回答は `MarkdownRenderer`。生の HTML は描画しない）。最初は質問の例をチップで出し、押すと入力欄に入る。送信中は「考え中」の画像（`HINT_MASCOT.closed`）と送信ボタンの無効化。失敗した質問は会話から外して入力欄に戻す（回数は減っていない）。
 - **入力欄**: 500 文字まで。Ctrl / ⌘ + Enter でも送れる（IME 変換中の Enter では送らない）。下部に常に「シンラビは AI です。間違えることがあるので、大事なところは記事や公式ドキュメントで確かめてね」。
 - **上限に達したとき**: 入力欄を無効にし、有料会員には「明日また使えるよ」、お試しには `/upgrade` へのリンク（`UpgradeCtaLink`、計測の source は `ai_chat_limit`。Stripe 無効時は承認の案内）を出す。
-- **復習リストに残す**: 各回答の下のボタン（`role = member` のときだけ。`/review-list` は member 専用のため、admin / maintainer には出さず、上部の案内からも外す）。押すと直前の質問と 1 組で保存し、「保存しました」に変えて押せなくする（二重保存を防ぐ）。
-- **`/review-list`**: 「シンラビに聞いたこと（N）」タブ（機能が有効、または保存済みが 1 件以上のとき）。テーマ → コンテンツの学習順（同じコンテンツは古い順）に、コンテンツ名（リンク）・保存日・質問・回答（折りたたみ、Markdown）・削除ボタン。見られなくなったコンテンツの項目は出さない（消さない）。未克服・克服済みの件数には含めない。
+- **復習リストに残す**: 各回答の下のボタン（`role = member` のときだけ。`/review-list` は member 専用のため、admin / maintainer には出さず、上部の案内からも外す）。押すと直前の質問と 1 組で保存し、「保存しました」に変えて押せなくする（二重保存を防ぐ）。保存後はボタンの下に「復習リストの『シンラビに聞いたこと』に入ったよ」と、そのタブ（`/review-list?tab=chat`）へのリンクを出す。
+- **`/review-list`**: 「シンラビに聞いたこと（N）」タブ（機能が有効、または保存済みが 1 件以上のとき）。テーマ → コンテンツの学習順（同じコンテンツは古い順）に、コンテンツ名（リンク）・保存日・質問・回答（最初から開いた折りたたみ、Markdown）・削除ボタン。検索・テーマの絞り込みの対象（質問・回答も検索する）。見られなくなったコンテンツの項目は出さない（消さない）。未克服・克服済みの件数には含めない。
 - **`/admin/ai-review`**: AIレビューの上限の下に「シンラビに相談（AIチャット）の回数上限」（有料会員の1日・お試しの通算）。admin のみ。
 
 ### 17.8 費用の目安

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildUnderstoodAtByKey,
+  countToReviewItems,
   countUnovercomeReviewItems,
-  countVisibleUnovercome,
+  countVisibleToReview,
   deriveReviewListItems,
   deriveReviewListWithRequirementNames,
   filterReviewItemsToVisibleContents,
   findOrphanRequirementNotes,
+  isReviewItemUnderstood,
   type ReviewListSourceReview,
   sortReviewItemsByLearningOrder,
 } from "@/app/lib/review-list";
@@ -423,9 +426,74 @@ describe("deriveReviewListWithRequirementNames", () => {
   });
 });
 
-describe("countVisibleUnovercome", () => {
+describe("countVisibleToReview", () => {
+  const reviews = [
+    source({
+      id: 1,
+      contentId: 10,
+      scoreKind: "rubric",
+      reviewJson: reviewJson([{ key: "r1", name: "要件1", status: "unmet", comment: "未達" }]),
+    }),
+    source({
+      id: 2,
+      contentId: 20,
+      scoreKind: "rubric",
+      reviewJson: reviewJson([{ key: "r2", name: "要件2", status: "partial", comment: "ほぼ" }]),
+    }),
+  ];
+
   it("可視コンテンツ上の未克服だけを数える", () => {
-    const reviews = [
+    expect(countVisibleToReview(reviews, new Set([10]), new Map())).toBe(1);
+    expect(countVisibleToReview(reviews, new Set([10, 20]), new Map())).toBe(2);
+    expect(countVisibleToReview(reviews, new Set([99]), new Map())).toBe(0);
+  });
+
+  it("「理解した」を付けた項目は数えない", () => {
+    const understood = buildUnderstoodAtByKey([
+      { content_id: 10, requirement_key: "r1", understood_at: "2026-02-01T00:00:00+00:00" },
+    ]);
+    expect(countVisibleToReview(reviews, new Set([10, 20]), understood)).toBe(1);
+  });
+});
+
+describe("「理解した」の有効判定", () => {
+  it("指摘より後に付けた「理解した」だけが有効（形式の違うタイムスタンプも時刻で比べる）", () => {
+    const item = { flaggedAt: "2026-01-02T00:00:00.000Z" };
+    expect(isReviewItemUnderstood(item, null)).toBe(false);
+    expect(isReviewItemUnderstood(item, "2026-01-02T09:00:01+09:00")).toBe(true);
+    expect(isReviewItemUnderstood(item, "2026-01-02T08:59:59+09:00")).toBe(false);
+  });
+
+  it("「理解した」のあとの提出で同じ要件がまた指摘されたら、要復習に戻る", () => {
+    const items = deriveReviewListItems([
+      source({
+        id: 1,
+        contentId: 10,
+        scoreKind: "rubric",
+        reviewedAt: "2026-01-01T00:00:00.000Z",
+        reviewJson: reviewJson([{ key: "r1", name: "要件1", status: "unmet", comment: "未達" }]),
+      }),
+      source({
+        id: 2,
+        contentId: 10,
+        scoreKind: "rubric",
+        reviewedAt: "2026-01-03T00:00:00.000Z",
+        reviewJson: reviewJson([{ key: "r1", name: "要件1", status: "partial", comment: "まだ" }]),
+      }),
+    ]);
+    expect(items[0].flaggedAt).toBe("2026-01-03T00:00:00.000Z");
+    const understoodBetween = buildUnderstoodAtByKey([
+      { content_id: 10, requirement_key: "r1", understood_at: "2026-01-02T00:00:00.000Z" },
+    ]);
+    expect(countToReviewItems(items, understoodBetween)).toBe(1);
+    const understoodAfter = buildUnderstoodAtByKey([
+      { content_id: 10, requirement_key: "r1", understood_at: "2026-01-04T00:00:00.000Z" },
+    ]);
+    expect(countToReviewItems(items, understoodAfter)).toBe(0);
+  });
+
+  it("克服済みは「理解した」に関係なく数えない。キーなしの学習メモは無視する", () => {
+    const items = deriveReviewListItems([
       source({
         id: 1,
         contentId: 10,
@@ -434,14 +502,15 @@ describe("countVisibleUnovercome", () => {
       }),
       source({
         id: 2,
-        contentId: 20,
+        contentId: 10,
         scoreKind: "rubric",
-        reviewJson: reviewJson([{ key: "r2", name: "要件2", status: "partial", comment: "ほぼ" }]),
+        reviewJson: reviewJson([{ key: "r1", name: "要件1", status: "met", comment: "達成" }]),
       }),
-    ];
-
-    expect(countVisibleUnovercome(reviews, new Set([10]))).toBe(1);
-    expect(countVisibleUnovercome(reviews, new Set([10, 20]))).toBe(2);
-    expect(countVisibleUnovercome(reviews, new Set([99]))).toBe(0);
+    ]);
+    const map = buildUnderstoodAtByKey([
+      { content_id: 10, requirement_key: null, understood_at: "2026-01-04T00:00:00.000Z" },
+    ]);
+    expect(map.size).toBe(0);
+    expect(countToReviewItems(items, map)).toBe(0);
   });
 });

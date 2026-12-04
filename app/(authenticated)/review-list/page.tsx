@@ -7,19 +7,27 @@ import {
 } from "@/app/services/api/review-list-server";
 import { isLearnerRole } from "@/app/services/auth/permissions";
 import { getServerAuth } from "@/app/services/auth/server-auth";
-import { ReviewListClient } from "./ReviewListClient";
+import { ReviewListClient, type ReviewListTab } from "./ReviewListClient";
+import { ReviewListGuide } from "./ReviewListGuide";
 
-export default async function ReviewListPage() {
+const TABS: readonly ReviewListTab[] = ["ai", "memo", "chat"];
+
+export default async function ReviewListPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { userId, userRole } = await getServerAuth();
 
   if (userId === null || !isLearnerRole(userRole)) {
     redirect("/");
   }
 
-  const [{ unovercome, overcome, orphanMemos, freeMemos, error }, saved] = await Promise.all([
-    buildReviewListForUser(userId),
-    buildSavedChatNotesForUser(userId),
-  ]);
+  const { tab } = await searchParams;
+  const initialTab = TABS.find((candidate) => candidate === tab) ?? "ai";
+
+  const [{ unovercome, overcome, orphanMemos, freeMemos, themes, error }, saved] =
+    await Promise.all([buildReviewListForUser(userId), buildSavedChatNotesForUser(userId)]);
   // Saved answers stay visible after the chat is switched off (#569 17.1).
   const savedChatNotes =
     isAiChatEnabled() || saved.notes.length > 0 || saved.error
@@ -27,11 +35,12 @@ export default async function ReviewListPage() {
       : null;
 
   return (
-    <div className="max-w-3xl mx-auto">
+    <div className="max-w-3xl mx-auto space-y-6">
       <PageTitle
         title="復習リスト"
-        description="AIレビューで部分的・未達成になった要件を集めました。再提出で達成（met）になると克服済みに移ります。参考採点の項目は最新のレビュー内容に置き換わります。"
+        description="つまずいたところや覚えておきたいことを、あとで見直すための場所です。"
       />
+      <ReviewListGuide />
       {error ? (
         <p className="text-sm text-destructive py-8 text-center">
           復習リストの取得に失敗しました。時間をおいて再読み込みしてください。
@@ -43,6 +52,8 @@ export default async function ReviewListPage() {
           orphanMemos={orphanMemos}
           freeMemos={freeMemos}
           savedChatNotes={savedChatNotes}
+          themes={themes}
+          initialTab={initialTab}
         />
       )}
     </div>

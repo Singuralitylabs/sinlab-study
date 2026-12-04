@@ -9,6 +9,7 @@ vi.mock("@/app/services/api/announcements-server");
 vi.mock("@/app/services/api/certificates-server");
 vi.mock("@/app/services/api/review-list-server", () => ({
   fetchReviewListSourceReviews: vi.fn().mockResolvedValue({ data: [], error: null }),
+  fetchReviewNotes: vi.fn().mockResolvedValue({ data: [], error: null }),
 }));
 vi.mock("@/app/services/api/user-profile-server", () => ({
   fetchUserDisplayName: vi.fn().mockResolvedValue({ data: "山田太郎", error: null }),

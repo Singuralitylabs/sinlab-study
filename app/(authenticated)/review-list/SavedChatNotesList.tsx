@@ -67,14 +67,6 @@ export function SavedChatNotesList({
     }
   }
 
-  if (notes.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground py-8 text-center">
-        まだありません。記事や演習の画面で「シンラビに相談」し、残したい回答を「復習リストに残す」で保存すると、ここに並びます。
-      </p>
-    );
-  }
-
   return (
     <div className="space-y-8">
       {error && (
@@ -110,10 +102,11 @@ export function SavedChatNotesList({
                   </Button>
                 </div>
                 <p className="text-sm font-medium whitespace-pre-wrap">Q. {note.question}</p>
-                <details className="group">
+                {/* Open by default: a folded answer hid what the learner saved it for. */}
+                <details className="group" open>
                   <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground">
                     <span className="group-open:hidden">シンラビの回答を見る</span>
-                    <span className="hidden group-open:inline">回答を閉じる</span>
+                    <span className="hidden group-open:inline">回答をたたむ</span>
                   </summary>
                   <div className="mt-2 rounded-lg bg-muted px-3 py-2 text-sm">
                     <MarkdownRenderer content={note.answer} />
