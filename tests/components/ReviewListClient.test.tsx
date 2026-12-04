@@ -101,7 +101,15 @@ describe("復習リストの画面", () => {
               {
                 themeId: 1,
                 themeName: "テーマ1",
-                contents: [{ contentId: 4, title: "記事4", href: "/learn/1/1/4" }],
+                contents: [
+                  {
+                    contentId: 4,
+                    title: "記事4",
+                    href: "/learn/1/1/4",
+                    phaseId: 1,
+                    phaseName: "フェーズ1",
+                  },
+                ],
               },
             ],
             loadFailed: false,

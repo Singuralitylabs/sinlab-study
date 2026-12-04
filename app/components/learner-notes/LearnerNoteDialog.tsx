@@ -44,6 +44,7 @@ export function LearnerNoteDialog({
   onSaved: (note: LearnerNoteRow) => void;
 }) {
   const [themeValue, setThemeValue] = useState("");
+  const [phaseValue, setPhaseValue] = useState("");
   const [contentValue, setContentValue] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -67,6 +68,7 @@ export function LearnerNoteDialog({
     }
     setTitle("");
     setBody("");
+    setPhaseValue("");
     setContentValue("");
     if (mode.kind === "pick") {
       const first = mode.defaultThemeId ?? mode.targets[0]?.themeId ?? null;
@@ -78,6 +80,9 @@ export function LearnerNoteDialog({
     mode.kind === "pick" && themeValue !== OTHER_THEME_VALUE
       ? mode.targets.find((target) => String(target.themeId) === themeValue)
       : undefined;
+  const phases = pickedTarget ? phasesOf(pickedTarget) : [];
+  const phaseContents =
+    pickedTarget?.contents.filter((content) => String(content.phaseId) === phaseValue) ?? [];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -127,7 +132,7 @@ export function LearnerNoteDialog({
   const headerTitle = mode.kind === "edit" ? "メモを編集" : "復習リストに追加";
   const description =
     mode.kind === "pick"
-      ? "テーマとコンテンツを選んでください。どのテーマにも入らないメモは「その他」を選びます。"
+      ? "テーマを選び、決まったコンテンツのメモならフェーズとコンテンツも選んでください。どのテーマにも入らないメモは「その他」を選びます。"
       : `${mode.label} のメモです。`;
 
   return (
@@ -148,6 +153,7 @@ export function LearnerNoteDialog({
                   value={themeValue}
                   onChange={(event) => {
                     setThemeValue(event.target.value);
+                    setPhaseValue("");
                     setContentValue("");
                   }}
                   className={selectClassName}
@@ -161,16 +167,48 @@ export function LearnerNoteDialog({
                 </select>
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="learner-note-content">コンテンツ（任意）</Label>
+                <Label htmlFor="learner-note-phase">フェーズ（任意）</Label>
+                <select
+                  id="learner-note-phase"
+                  value={phaseValue}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    setPhaseValue(next);
+                    // A phase is only a filter: picking one picks its first content, so a memo
+                    // never ends up theme-wide just because the second select was left alone.
+                    const first = pickedTarget?.contents.find(
+                      (content) => String(content.phaseId) === next
+                    );
+                    setContentValue(first ? String(first.contentId) : "");
+                  }}
+                  disabled={!pickedTarget}
+                  className={selectClassName}
+                >
+                  <option value="">
+                    {pickedTarget ? "選ばない（テーマ全体のメモ）" : "（選べません）"}
+                  </option>
+                  {phases.map((phase) => (
+                    <option key={phase.phaseId} value={phase.phaseId}>
+                      {phase.phaseName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="learner-note-content">コンテンツ</Label>
                 <select
                   id="learner-note-content"
                   value={contentValue}
                   onChange={(event) => setContentValue(event.target.value)}
-                  disabled={!pickedTarget}
+                  disabled={phaseContents.length === 0}
                   className={selectClassName}
                 >
-                  <option value="">{pickedTarget ? "テーマ全体" : "（選べません）"}</option>
-                  {pickedTarget?.contents.map((content) => (
+                  {phaseContents.length === 0 && (
+                    <option value="">
+                      {pickedTarget ? "フェーズを選ぶと選べます" : "（選べません）"}
+                    </option>
+                  )}
+                  {phaseContents.map((content) => (
                     <option key={content.contentId} value={content.contentId}>
                       {content.title}
                     </option>
@@ -237,4 +275,16 @@ export async function deleteLearnerNote(id: number): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** The target's phases in learning order (its contents already are). */
+function phasesOf(target: LearnerNoteTarget): { phaseId: number; phaseName: string }[] {
+  const phases: { phaseId: number; phaseName: string }[] = [];
+  const seen = new Set<number>();
+  for (const content of target.contents) {
+    if (seen.has(content.phaseId)) continue;
+    seen.add(content.phaseId);
+    phases.push({ phaseId: content.phaseId, phaseName: content.phaseName });
+  }
+  return phases;
 }

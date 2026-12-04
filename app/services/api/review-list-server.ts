@@ -1,5 +1,6 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
+import { contentTitleWithType } from "@/app/constants/content";
 import { buildReviewItemQuestion } from "@/app/lib/ai-chat-client";
 import {
   buildSavedChatNoteViews,
@@ -51,6 +52,7 @@ export type ReviewListContentMeta = {
   themeId: number;
   themeName: string;
   phaseId: number;
+  phaseName: string;
   href: string;
 };
 
@@ -239,21 +241,28 @@ export const fetchReviewListContentOrder = cache(
       return { metas: new Map(), order: new Map(), error };
     }
 
+    const themes = (data ?? []) as NestedThemeTree<
+      NestedThemeContentRow & { content_type: ContentType }
+    >[];
+    const phaseNames = new Map(
+      themes.flatMap((theme) => theme.phases.map((phase) => [phase.id, phase.name] as const))
+    );
     const metas = new Map<number, ReviewListContentMeta>();
     const order = new Map<number, number>();
     let rank = 0;
-    for (const { themeId, themeName, content, raw } of orderContentsAcrossThemes(
-      (data ?? []) as NestedThemeTree<NestedThemeContentRow & { content_type: ContentType }>[]
-    )) {
+    for (const { themeId, themeName, content, raw } of orderContentsAcrossThemes(themes)) {
       order.set(content.id, rank);
       rank += 1;
       metas.set(content.id, {
         contentId: content.id,
-        title: content.title,
+        // A phase's video and slide usually share one title: without the type the list and the
+        // memo picker show two entries nobody can tell apart.
+        title: contentTitleWithType(content.title, raw.content_type),
         contentType: raw.content_type,
         themeId,
         themeName,
         phaseId: content.phaseId,
+        phaseName: phaseNames.get(content.phaseId) ?? "",
         href: `/learn/${themeId}/${content.phaseId}/${content.id}`,
       });
     }

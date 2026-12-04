@@ -39,7 +39,14 @@ export const LEARNER_NOTE_OTHER_THEME_NAME = "その他";
 export interface LearnerNoteTarget {
   themeId: number;
   themeName: string;
-  contents: { contentId: number; title: string; href: string }[];
+  /** Learning order; the picker narrows them by phase, or a 15-phase theme lists 60+ contents. */
+  contents: {
+    contentId: number;
+    title: string;
+    href: string;
+    phaseId: number;
+    phaseName: string;
+  }[];
 }
 
 /**
@@ -49,7 +56,15 @@ export interface LearnerNoteTarget {
 export function buildLearnerNoteTargets(
   metas: ReadonlyMap<
     number,
-    { contentId: number; title: string; themeId: number; themeName: string; href: string }
+    {
+      contentId: number;
+      title: string;
+      themeId: number;
+      themeName: string;
+      phaseId: number;
+      phaseName: string;
+      href: string;
+    }
   >
 ): LearnerNoteTarget[] {
   const targets: LearnerNoteTarget[] = [];
@@ -61,7 +76,13 @@ export function buildLearnerNoteTargets(
       byTheme.set(meta.themeId, target);
       targets.push(target);
     }
-    target.contents.push({ contentId: meta.contentId, title: meta.title, href: meta.href });
+    target.contents.push({
+      contentId: meta.contentId,
+      title: meta.title,
+      href: meta.href,
+      phaseId: meta.phaseId,
+      phaseName: meta.phaseName,
+    });
   }
   return targets;
 }

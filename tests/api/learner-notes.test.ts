@@ -52,6 +52,7 @@ beforeEach(() => {
           themeId: 1,
           themeName: "t",
           phaseId: 1,
+          phaseName: "p",
           href: "/learn/1/1/10",
         },
       ],

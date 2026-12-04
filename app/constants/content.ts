@@ -41,6 +41,11 @@ export const CONTENT_TYPE_LEARNER_LABELS: Record<ContentType, string> = {
   quiz: "クイズ",
 };
 
+/** Learner-facing content name, e.g. 「HTMLの基本（解説動画）」. */
+export function contentTitleWithType(title: string, type: ContentType): string {
+  return `${title}（${CONTENT_TYPE_LEARNER_LABELS[type]}）`;
+}
+
 /** Type whose icon learners see: slides share the article icon, matching their shared label. */
 export const toLearnerDisplayType = (type: ContentType): ContentType =>
   type === "slide" ? "text" : type;
