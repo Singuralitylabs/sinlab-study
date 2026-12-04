@@ -27,5 +27,5 @@ $$;
 COMMENT ON FUNCTION public.review_list_manual_status_since() IS
   '復習リストの分類をユーザー操作だけにした時刻（#623 のマイグレーションの適用時刻）。これより前に再提出で達成した項目は、操作が無ければ復習済みとみなす';
 
-REVOKE ALL ON FUNCTION public.review_list_manual_status_since() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.review_list_manual_status_since() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.review_list_manual_status_since() TO authenticated, service_role;
