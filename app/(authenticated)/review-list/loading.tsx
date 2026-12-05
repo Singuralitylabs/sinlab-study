@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ReviewListLoading() {
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="max-w-6xl mx-auto">
       <PageTitleSkeleton />
       <Skeleton className="mb-3 h-6 w-40" />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

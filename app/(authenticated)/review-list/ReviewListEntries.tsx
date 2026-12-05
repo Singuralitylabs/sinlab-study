@@ -16,7 +16,7 @@ import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { ReviewNoteMemoField } from "@/app/components/ReviewNoteEditor";
 import { AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH } from "@/app/constants/ai-chat";
 import { type SavedChatNoteView, savedChatNoteTurns } from "@/app/lib/ai-chat-saved-notes";
-import { formatDate } from "@/app/lib/format-date";
+import { formatDate, formatShortDate } from "@/app/lib/format-date";
 import type { LearnerNoteView } from "@/app/lib/learner-notes";
 import { canOpenInPlace, reviewListDetailUrl } from "@/app/lib/review-list-detail";
 import type { ReviewListItemView } from "@/app/services/api/review-list-server";
@@ -40,6 +40,13 @@ export const RECORD_KIND_LABELS: Record<RecordKind, string> = {
   chat: "シンラビ相談",
 };
 
+/** The mark in front of each line on a tile: the same color as the kind's tag. */
+const DOT_CLASSES: Record<RecordKind, string> = {
+  ai: "bg-amber-500",
+  memo: "bg-sky-500",
+  chat: "bg-purple-500",
+};
+
 const TAG_CLASSES: Record<RecordKind, string> = {
   ai: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
   memo: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
@@ -50,7 +57,7 @@ const TAG_CLASSES: Record<RecordKind, string> = {
 export function RecordTag({ kind }: { kind: RecordKind }) {
   return (
     <span
-      className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none ${TAG_CLASSES[kind]}`}
+      className={`inline-block shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold leading-none ${TAG_CLASSES[kind]}`}
     >
       {RECORD_KIND_LABELS[kind]}
     </span>
@@ -459,12 +466,44 @@ export type RecordCard = {
   chats: SavedChatNoteView[];
 };
 
-/** What the tile says first: the first open flag, else the first note, else the first answer. */
-function tileSummary(card: RecordCard): string {
-  const flag = card.flags.find((item) => !item.reviewed) ?? card.flags[0];
-  if (flag) return flag.requirementName;
-  if (card.notes[0]) return card.notes[0].title;
-  return card.chats[0]?.question ?? "";
+const TILE_MAX_LINES = 3;
+
+type TileLine = { key: string; kind: RecordKind; text: string };
+
+/**
+ * What a tile lists (#640): to-review flags → memos → answers, one line each. Understood flags
+ * only when nothing else of the kind is shown (the list's 「理解した指摘も表示」).
+ */
+function tileLines(card: RecordCard, skipNoteId: number | null): TileLine[] {
+  const openFlags = card.flags.filter((item) => !item.reviewed);
+  return [
+    ...(openFlags.length > 0 ? openFlags : card.flags).map((item) => ({
+      key: `ai:${item.requirementKey}:${item.reviewId ?? "r"}`,
+      kind: "ai" as const,
+      text: item.requirementName,
+    })),
+    ...card.notes
+      .filter((note) => note.id !== skipNoteId)
+      .map((note) => ({ key: `memo:${note.id}`, kind: "memo" as const, text: note.title })),
+    ...card.chats.map((note) => ({
+      key: `chat:${note.id}`,
+      kind: "chat" as const,
+      text: firstLine(note.question),
+    })),
+  ];
+}
+
+/** The newest record's date: a card gathers records from different days, so it has no own date. */
+function latestRecordAt(card: RecordCard): string | null {
+  const times = [
+    ...card.flags.map((item) => item.flaggedAt),
+    ...card.notes.map((note) => note.updatedAt),
+    ...card.chats.map((note) => note.createdAt),
+  ];
+  return times.reduce<string | null>(
+    (latest, time) => (latest === null || Date.parse(time) > Date.parse(latest) ? time : latest),
+    null
+  );
 }
 
 /** A memo's first written line, as a hint of what it says, without the Markdown marks. */
@@ -498,45 +537,71 @@ export function RecordCardTile({ card, onOpen }: { card: RecordCard; onOpen: () 
   if (card.notes.length > 0) tags.push({ kind: "memo", count: String(card.notes.length) });
   if (card.chats.length > 0) tags.push({ kind: "chat", count: String(card.chats.length) });
   const memoLed = card.flags.length === 0 && card.notes.length > 0;
-  const summary = memoLed ? firstLine(card.notes[0].body) : tileSummary(card);
+  const lines = tileLines(card, memoLed ? card.notes[0].id : null);
+  const shown = lines.slice(0, TILE_MAX_LINES);
+  // A lone memo has nothing else to list: its first line says what it is about.
+  const memoHint = memoLed && lines.length === 0 ? firstLine(card.notes[0].body) : "";
+  const latestAt = latestRecordAt(card);
   return (
     <li className="min-w-0">
       <button
         type="button"
         onClick={onOpen}
         aria-haspopup="dialog"
-        className="flex h-full w-full flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-left shadow-sm transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-full w-full flex-col gap-2.5 rounded-lg border border-border bg-card px-4 py-3 text-left shadow-sm transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {memoLed ? (
-          // A memo is found by what the learner named it, not by the content it sits under (#638).
-          <span className="min-w-0 space-y-0.5">
-            {card.title && (
-              <span className="block truncate text-xs text-muted-foreground">{card.title}</span>
-            )}
-            <span className="line-clamp-2 text-sm font-medium">
-              {card.notes[0].title}
-              {card.notes.length > 1 && (
-                <span className="ml-1 text-xs font-normal text-muted-foreground">
-                  ほか {card.notes.length - 1} 件
-                </span>
+        <span className="flex items-start justify-between gap-3">
+          {memoLed ? (
+            // A memo is found by what the learner named it, not by the content it sits under (#638).
+            <span className="min-w-0 space-y-0.5">
+              {card.title && (
+                <span className="block truncate text-sm text-muted-foreground">{card.title}</span>
               )}
+              <span className="line-clamp-2 text-base font-medium">{card.notes[0].title}</span>
             </span>
-          </span>
-        ) : (
-          <span className="line-clamp-2 text-sm font-medium">{recordCardTitle(card)}</span>
-        )}
-        <span className="flex flex-wrap gap-1.5">
+          ) : (
+            <span className="line-clamp-2 min-w-0 text-base font-medium">
+              {recordCardTitle(card)}
+            </span>
+          )}
+          {latestAt && (
+            <time dateTime={latestAt} className="shrink-0 pt-0.5 text-xs text-muted-foreground">
+              {formatShortDate(latestAt)} 更新
+            </time>
+          )}
+        </span>
+        <span className="flex flex-wrap gap-x-3 gap-y-1">
           {tags.map((tag) => (
             <span
               key={tag.kind}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
             >
               <RecordTag kind={tag.kind} />
               {tag.count}
             </span>
           ))}
         </span>
-        {summary && <span className="line-clamp-1 text-xs text-muted-foreground">{summary}</span>}
+        {shown.length > 0 && (
+          // Spans, not a list: a button may only hold phrasing content.
+          <span className="block space-y-1 border-t border-border pt-2">
+            {shown.map((line) => (
+              <span key={line.key} className="flex items-baseline gap-2 text-sm">
+                <span
+                  aria-hidden
+                  className={`size-2 shrink-0 translate-y-[-1px] rounded-full ${DOT_CLASSES[line.kind]}`}
+                />
+                <span className="sr-only">{RECORD_KIND_LABELS[line.kind]}:</span>
+                <span className="line-clamp-1 min-w-0">{line.text}</span>
+              </span>
+            ))}
+            {lines.length > shown.length && (
+              <span className="block pl-4 text-xs text-muted-foreground">
+                ほか {lines.length - shown.length} 件
+              </span>
+            )}
+          </span>
+        )}
+        {memoHint && <span className="line-clamp-1 text-sm text-muted-foreground">{memoHint}</span>}
       </button>
     </li>
   );
