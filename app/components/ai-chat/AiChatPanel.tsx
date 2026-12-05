@@ -1,11 +1,16 @@
 "use client";
 
-import { Bookmark, BookmarkCheck, RotateCcw, Send, X } from "lucide-react";
+import { Bookmark, BookmarkCheck, MessagesSquare, RotateCcw, Send, X } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { UpgradeCtaLink } from "@/app/components/UpgradeCtaLink";
-import { AI_CHAT_MESSAGE_MAX_LENGTH, type AiChatKind } from "@/app/constants/ai-chat";
+import {
+  AI_CHAT_MESSAGE_MAX_LENGTH,
+  AI_CHAT_SAVED_CONVERSATION_MAX_TURNS,
+  type AiChatKind,
+} from "@/app/constants/ai-chat";
 import { UPGRADE_CTA_SOURCE } from "@/app/constants/analytics";
 import { HINT_MASCOT } from "@/app/constants/mascot";
 import { UPGRADE_APPROVAL_NOTICE } from "@/app/constants/stripe";
@@ -13,9 +18,11 @@ import {
   buildChatHistory,
   type ChatTurn,
   chatSuggestions,
+  conversationToSave,
   formatChatRemaining,
 } from "@/app/lib/ai-chat-client";
 import type { ChatUsageSummary } from "@/app/lib/ai-chat-limits";
+import type { SavedChatNoteRow, SavedChatTurn } from "@/app/lib/ai-chat-saved-notes";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -27,6 +34,26 @@ interface AiChatPanelProps {
   stripeEnabled: boolean;
   /** Only members have /review-list, so admin / maintainer get no save button (nowhere to read it). */
   canSave: boolean;
+  /** 「シンラビに聞く」: opens the panel with this in the box. Never sent until the learner sends it. */
+  initialQuestion?: string;
+  /** 「続けて聞く」: opens the panel with a saved conversation already on screen and in the history. */
+  initialTurns?: readonly SavedChatTurn[];
+  /**
+   * Review list (#624): the page opens and closes the panel itself, so there is no floating button
+   * and closing only hides it (the conversation stays until the page swaps it for another item's).
+   */
+  embedded?: {
+    /** The list holds several contents, so the panel says which one it is about. */
+    contentTitle: string;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** A saved answer / conversation, so the list shows it without a reload. */
+    onSaved: (note: SavedChatNoteRow) => void;
+    /** Whether something answered here would be lost (not saved by either button). */
+    onUnsavedChange: (unsaved: boolean) => void;
+    /** Replaces the link to /review-list?tab=chat: the learner is already on that page. */
+    onShowSaved: () => void;
+  };
 }
 
 const DISCLAIMER =
@@ -46,16 +73,58 @@ function Mascot({ thinking, size }: { thinking: boolean; size: "sm" | "md" }) {
   );
 }
 
+function SavedNotesLink({
+  onShowSaved,
+  className,
+  children,
+}: {
+  onShowSaved?: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const style = `text-primary underline-offset-2 hover:underline ${className ?? ""}`;
+  return onShowSaved ? (
+    <button type="button" onClick={onShowSaved} className={style}>
+      {children}
+    </button>
+  ) : (
+    <Link href="/review-list?tab=chat" className={style}>
+      {children}
+    </Link>
+  );
+}
+
 /**
  * The conversation lives only in this component's state (#569): it is gone after a reload or a
  * move to another content (the page remounts it per content). Nothing is fetched until the panel
  * is first opened.
  */
-export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: AiChatPanelProps) {
-  const [open, setOpen] = useState(false);
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+export function AiChatPanel({
+  contentId,
+  contentType,
+  stripeEnabled,
+  canSave,
+  initialQuestion,
+  initialTurns,
+  embedded,
+}: AiChatPanelProps) {
+  const [ownOpen, setOwnOpen] = useState(
+    Boolean(initialQuestion) || (initialTurns?.length ?? 0) > 0
+  );
+  const open = embedded ? embedded.open : ownOpen;
+  const onOpenChange = embedded?.onOpenChange;
+  const setOpen = useCallback(
+    (next: boolean) => (onOpenChange ? onOpenChange(next) : setOwnOpen(next)),
+    [onOpenChange]
+  );
+  const [turns, setTurns] = useState<ChatTurn[]>(() =>
+    (initialTurns ?? []).map((turn, index) => ({ id: -(index + 1), ...turn, restored: true }))
+  );
   const [saveStates, setSaveStates] = useState<Record<number, SaveState>>({});
-  const [input, setInput] = useState("");
+  // Turn count at the last whole-conversation save, so the button comes back once more is said.
+  const [conversationSavedAt, setConversationSavedAt] = useState<number | null>(null);
+  const [conversationSaveState, setConversationSaveState] = useState<SaveState>("idle");
+  const [input, setInput] = useState(initialQuestion ?? "");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [usage, setUsage] = useState<ChatUsageSummary | null>(null);
@@ -75,6 +144,17 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
     }
   }, []);
 
+  // Put the cursor at the end of a prefilled question so the learner can edit it before sending.
+  const prefilled = useRef(Boolean(initialQuestion));
+  useEffect(() => {
+    if (open && prefilled.current) {
+      prefilled.current = false;
+      const box = inputRef.current;
+      box?.focus();
+      box?.setSelectionRange(box.value.length, box.value.length);
+    }
+  }, [open]);
+
   useEffect(() => {
     if (open && usage === null) {
       void loadUsage();
@@ -92,7 +172,7 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, setOpen]);
 
   // Scroll to the newest bubble when a question or answer is added (turns.length changes on send,
   // the answer swaps the last turn's content).
@@ -170,29 +250,85 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contentId, question: turn.question, answer: turn.answer }),
       });
+      const body = (await res.json().catch(() => ({}))) as {
+        note?: SavedChatNoteRow;
+        error?: string;
+      };
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
         setError(body.error ?? "復習リストに残せませんでした");
         setSaveStates((prev) => ({ ...prev, [turn.id]: "error" }));
         return;
       }
       setSaveStates((prev) => ({ ...prev, [turn.id]: "saved" }));
+      if (body.note) {
+        embedded?.onSaved(body.note);
+      }
     } catch {
       setError("復習リストに残せませんでした");
       setSaveStates((prev) => ({ ...prev, [turn.id]: "error" }));
     }
   }
 
+  const answeredCount = turns.filter((turn) => turn.answer !== null).length;
+  // A conversation put back by 「続けて聞く」 is already in the review list: offer to save it again
+  // only once something new was answered, or the same entry would be saved twice.
+  const hasNewAnswer = turns.some((turn) => !turn.restored && turn.answer !== null);
+  const conversation = hasNewAnswer ? conversationToSave(turns) : null;
+  const conversationSaved =
+    conversationSaveState === "saved" && conversationSavedAt === answeredCount;
+  // A question still waiting for its answer counts even after the conversation was saved:
+  // switching away would throw away the answer it already used a chat for.
+  const unsaved =
+    turns.some((turn) => !turn.restored && turn.answer === null) ||
+    (!conversationSaved && turns.some((turn) => !turn.restored && saveStates[turn.id] !== "saved"));
+  const onUnsavedChange = embedded?.onUnsavedChange;
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+  }, [unsaved, onUnsavedChange]);
+
+  async function saveConversation() {
+    if (!conversation) {
+      return;
+    }
+    setConversationSaveState("saving");
+    try {
+      const res = await fetch("/api/ai-chat/saved-notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contentId, ...conversation }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        note?: SavedChatNoteRow;
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(body.error ?? "復習リストに残せませんでした");
+        setConversationSaveState("error");
+        return;
+      }
+      setConversationSavedAt(answeredCount);
+      setConversationSaveState("saved");
+      if (body.note) {
+        embedded?.onSaved(body.note);
+      }
+    } catch {
+      setError("復習リストに残せませんでした");
+      setConversationSaveState("error");
+    }
+  }
+
   function reset() {
     setTurns([]);
     setSaveStates({});
+    setConversationSavedAt(null);
+    setConversationSaveState("idle");
     setError(null);
     setInput("");
   }
 
   return (
     <>
-      {!open && (
+      {!open && !embedded && (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -212,6 +348,9 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
             <Mascot thinking={false} size="md" />
             <div className="min-w-0 flex-1">
               <h2 className="text-base font-semibold">シンラビに相談</h2>
+              {embedded && (
+                <p className="truncate text-xs text-muted-foreground">{embedded.contentTitle}</p>
+              )}
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 {usage ? formatChatRemaining(usage) : " "}
               </p>
@@ -239,9 +378,11 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
           </header>
 
           <p className="border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-            {canSave
-              ? "画面を移ると会話は消えます。残したい回答は「復習リストに残す」で保存してね"
-              : "画面を移ると会話は消えます"}
+            {embedded
+              ? "画面を移るか、別の項目のチャットを開くと会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
+              : canSave
+                ? "画面を移ると会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
+                : "画面を移ると会話は消えます"}
           </p>
 
           <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -273,6 +414,12 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
               </div>
             )}
 
+            {turns.some((turn) => turn.restored) && (
+              <p className="text-center text-xs text-muted-foreground">
+                復習リストに残した会話の続きだよ。このまま質問を送ってね
+              </p>
+            )}
+
             {turns.map((turn) => {
               const saveState = saveStates[turn.id] ?? "idle";
               return (
@@ -292,7 +439,7 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
                           <div className="rounded-2xl border border-border bg-muted px-3 py-2 text-sm [&_pre]:text-xs">
                             <MarkdownRenderer content={turn.answer} />
                           </div>
-                          {canSave && (
+                          {canSave && !turn.restored && (
                             <Button
                               type="button"
                               variant="ghost"
@@ -313,6 +460,15 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
                                   : "復習リストに残す"}
                             </Button>
                           )}
+                          {canSave && saveState === "saved" && (
+                            <p className="mt-1 px-2 text-xs text-muted-foreground">
+                              復習リストの
+                              <SavedNotesLink onShowSaved={embedded?.onShowSaved}>
+                                「シンラビに聞いたこと」
+                              </SavedNotesLink>
+                              に入ったよ
+                            </p>
+                          )}
                         </>
                       )}
                     </div>
@@ -327,6 +483,36 @@ export function AiChatPanel({ contentId, contentType, stripeEnabled, canSave }: 
               <p role="alert" className="text-xs text-destructive">
                 {error}
               </p>
+            )}
+            {canSave && conversation && (
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2 text-xs"
+                  disabled={sending || conversationSaved || conversationSaveState === "saving"}
+                  onClick={() => void saveConversation()}
+                >
+                  <MessagesSquare className="size-3.5" />
+                  {conversationSaved
+                    ? "会話を残しました"
+                    : conversationSaveState === "saving"
+                      ? "保存中…"
+                      : "この会話をまとめて残す"}
+                </Button>
+                {conversationSaved ? (
+                  <SavedNotesLink onShowSaved={embedded?.onShowSaved} className="text-xs">
+                    復習リストで見る
+                  </SavedNotesLink>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    {answeredCount > AI_CHAT_SAVED_CONVERSATION_MAX_TURNS
+                      ? `最後の${AI_CHAT_SAVED_CONVERSATION_MAX_TURNS}往復を1件として残すよ`
+                      : `${answeredCount}往復を1件として残すよ`}
+                  </span>
+                )}
+              </div>
             )}
             {exhausted && usage?.period === "daily" && (
               <p className="text-xs text-muted-foreground">
