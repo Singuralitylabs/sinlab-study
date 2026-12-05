@@ -22,7 +22,7 @@ import {
   formatChatRemaining,
 } from "@/app/lib/ai-chat-client";
 import type { ChatUsageSummary } from "@/app/lib/ai-chat-limits";
-import type { SavedChatTurn } from "@/app/lib/ai-chat-saved-notes";
+import type { SavedChatNoteRow, SavedChatTurn } from "@/app/lib/ai-chat-saved-notes";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -38,6 +38,22 @@ interface AiChatPanelProps {
   initialQuestion?: string;
   /** 「続けて聞く」: opens the panel with a saved conversation already on screen and in the history. */
   initialTurns?: readonly SavedChatTurn[];
+  /**
+   * Review list (#624): the page opens and closes the panel itself, so there is no floating button
+   * and closing only hides it (the conversation stays until the page swaps it for another item's).
+   */
+  embedded?: {
+    /** The list holds several contents, so the panel says which one it is about. */
+    contentTitle: string;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** A saved answer / conversation, so the list shows it without a reload. */
+    onSaved: (note: SavedChatNoteRow) => void;
+    /** Whether something answered here would be lost (not saved by either button). */
+    onUnsavedChange: (unsaved: boolean) => void;
+    /** Replaces the link to /review-list?tab=chat: the learner is already on that page. */
+    onShowSaved: () => void;
+  };
 }
 
 const DISCLAIMER =
@@ -57,6 +73,27 @@ function Mascot({ thinking, size }: { thinking: boolean; size: "sm" | "md" }) {
   );
 }
 
+function SavedNotesLink({
+  onShowSaved,
+  className,
+  children,
+}: {
+  onShowSaved?: () => void;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const style = `text-primary underline-offset-2 hover:underline ${className ?? ""}`;
+  return onShowSaved ? (
+    <button type="button" onClick={onShowSaved} className={style}>
+      {children}
+    </button>
+  ) : (
+    <Link href="/review-list?tab=chat" className={style}>
+      {children}
+    </Link>
+  );
+}
+
 /**
  * The conversation lives only in this component's state (#569): it is gone after a reload or a
  * move to another content (the page remounts it per content). Nothing is fetched until the panel
@@ -69,8 +106,17 @@ export function AiChatPanel({
   canSave,
   initialQuestion,
   initialTurns,
+  embedded,
 }: AiChatPanelProps) {
-  const [open, setOpen] = useState(Boolean(initialQuestion) || (initialTurns?.length ?? 0) > 0);
+  const [ownOpen, setOwnOpen] = useState(
+    Boolean(initialQuestion) || (initialTurns?.length ?? 0) > 0
+  );
+  const open = embedded ? embedded.open : ownOpen;
+  const onOpenChange = embedded?.onOpenChange;
+  const setOpen = useCallback(
+    (next: boolean) => (onOpenChange ? onOpenChange(next) : setOwnOpen(next)),
+    [onOpenChange]
+  );
   const [turns, setTurns] = useState<ChatTurn[]>(() =>
     (initialTurns ?? []).map((turn, index) => ({ id: -(index + 1), ...turn, restored: true }))
   );
@@ -126,7 +172,7 @@ export function AiChatPanel({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, setOpen]);
 
   // Scroll to the newest bubble when a question or answer is added (turns.length changes on send,
   // the answer swaps the last turn's content).
@@ -204,13 +250,19 @@ export function AiChatPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contentId, question: turn.question, answer: turn.answer }),
       });
+      const body = (await res.json().catch(() => ({}))) as {
+        note?: SavedChatNoteRow;
+        error?: string;
+      };
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
         setError(body.error ?? "復習リストに残せませんでした");
         setSaveStates((prev) => ({ ...prev, [turn.id]: "error" }));
         return;
       }
       setSaveStates((prev) => ({ ...prev, [turn.id]: "saved" }));
+      if (body.note) {
+        embedded?.onSaved(body.note);
+      }
     } catch {
       setError("復習リストに残せませんでした");
       setSaveStates((prev) => ({ ...prev, [turn.id]: "error" }));
@@ -224,6 +276,15 @@ export function AiChatPanel({
   const conversation = hasNewAnswer ? conversationToSave(turns) : null;
   const conversationSaved =
     conversationSaveState === "saved" && conversationSavedAt === answeredCount;
+  // A question still waiting for its answer counts even after the conversation was saved:
+  // switching away would throw away the answer it already used a chat for.
+  const unsaved =
+    turns.some((turn) => !turn.restored && turn.answer === null) ||
+    (!conversationSaved && turns.some((turn) => !turn.restored && saveStates[turn.id] !== "saved"));
+  const onUnsavedChange = embedded?.onUnsavedChange;
+  useEffect(() => {
+    onUnsavedChange?.(unsaved);
+  }, [unsaved, onUnsavedChange]);
 
   async function saveConversation() {
     if (!conversation) {
@@ -236,14 +297,20 @@ export function AiChatPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ contentId, ...conversation }),
       });
+      const body = (await res.json().catch(() => ({}))) as {
+        note?: SavedChatNoteRow;
+        error?: string;
+      };
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
         setError(body.error ?? "復習リストに残せませんでした");
         setConversationSaveState("error");
         return;
       }
       setConversationSavedAt(answeredCount);
       setConversationSaveState("saved");
+      if (body.note) {
+        embedded?.onSaved(body.note);
+      }
     } catch {
       setError("復習リストに残せませんでした");
       setConversationSaveState("error");
@@ -261,7 +328,7 @@ export function AiChatPanel({
 
   return (
     <>
-      {!open && (
+      {!open && !embedded && (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -281,6 +348,9 @@ export function AiChatPanel({
             <Mascot thinking={false} size="md" />
             <div className="min-w-0 flex-1">
               <h2 className="text-base font-semibold">シンラビに相談</h2>
+              {embedded && (
+                <p className="truncate text-xs text-muted-foreground">{embedded.contentTitle}</p>
+              )}
               <p className="text-xs text-muted-foreground" aria-live="polite">
                 {usage ? formatChatRemaining(usage) : " "}
               </p>
@@ -308,9 +378,11 @@ export function AiChatPanel({
           </header>
 
           <p className="border-b border-border bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-            {canSave
-              ? "画面を移ると会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
-              : "画面を移ると会話は消えます"}
+            {embedded
+              ? "画面を移るか、別の項目のチャットを開くと会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
+              : canSave
+                ? "画面を移ると会話は消えます。残したいものは「復習リストに残す」か「この会話をまとめて残す」で保存してね"
+                : "画面を移ると会話は消えます"}
           </p>
 
           <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
@@ -391,12 +463,9 @@ export function AiChatPanel({
                           {canSave && saveState === "saved" && (
                             <p className="mt-1 px-2 text-xs text-muted-foreground">
                               復習リストの
-                              <Link
-                                href="/review-list?tab=chat"
-                                className="text-primary underline-offset-2 hover:underline"
-                              >
+                              <SavedNotesLink onShowSaved={embedded?.onShowSaved}>
                                 「シンラビに聞いたこと」
-                              </Link>
+                              </SavedNotesLink>
                               に入ったよ
                             </p>
                           )}
@@ -433,12 +502,9 @@ export function AiChatPanel({
                       : "この会話をまとめて残す"}
                 </Button>
                 {conversationSaved ? (
-                  <Link
-                    href="/review-list?tab=chat"
-                    className="text-xs text-primary underline-offset-2 hover:underline"
-                  >
+                  <SavedNotesLink onShowSaved={embedded?.onShowSaved} className="text-xs">
                     復習リストで見る
-                  </Link>
+                  </SavedNotesLink>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {answeredCount > AI_CHAT_SAVED_CONVERSATION_MAX_TURNS

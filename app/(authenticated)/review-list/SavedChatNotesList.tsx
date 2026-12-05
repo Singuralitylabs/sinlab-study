@@ -156,15 +156,18 @@ export function SavedChatNotesList({
   onMemoSaved,
   canAskChat = false,
   contentTypes = {},
+  onFollowUp,
 }: {
   notes: SavedChatNoteView[];
   loadFailed: boolean;
   onDeleted: (id: number) => void;
   onMemoSaved: (id: number, memo: string | null) => void;
-  /** Chat on: 「続けて聞く」 opens the content with this conversation already in the chat. */
+  /** Chat on: shows 「続けて聞く」. */
   canAskChat?: boolean;
   /** Visible contents' types: which saved answers can open their content in place (#624). */
   contentTypes?: Record<number, ContentType>;
+  /** Opens the chat on the review list with this conversation in it (#624). */
+  onFollowUp?: (note: SavedChatNoteView) => void;
 }) {
   const [deleting, setDeleting] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -274,12 +277,15 @@ export function SavedChatNotesList({
                     label={inPlaceLabel(contentTypes[note.contentId])}
                   />
                 )}
-                {canAskChat && (
-                  <Button asChild variant="outline" size="sm">
-                    <Link href={`${note.href}?followup=${note.id}`}>
-                      <MessageCircleQuestion className="size-4" />
-                      続けて聞く
-                    </Link>
+                {canAskChat && onFollowUp && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onFollowUp(note)}
+                  >
+                    <MessageCircleQuestion className="size-4" />
+                    続けて聞く
                   </Button>
                 )}
               </li>

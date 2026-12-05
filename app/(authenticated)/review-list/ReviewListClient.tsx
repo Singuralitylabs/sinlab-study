@@ -2,13 +2,22 @@
 
 import { Check, MessageCircleQuestion, RotateCcw, Search, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { AiChatPanel } from "@/app/components/ai-chat/AiChatPanel";
 import {
   putReviewNote,
   ReviewNoteMemoField,
   UnderstoodCheckbox,
 } from "@/app/components/ReviewNoteEditor";
-import type { SavedChatNoteView } from "@/app/lib/ai-chat-saved-notes";
+import type { AiChatKind } from "@/app/constants/ai-chat";
+import { buildReviewItemQuestion } from "@/app/lib/ai-chat-client";
+import {
+  type SavedChatNoteRow,
+  type SavedChatNoteView,
+  type SavedChatTurn,
+  savedChatNoteTurns,
+  savedChatNoteViewFromRow,
+} from "@/app/lib/ai-chat-saved-notes";
 import {
   LEARNER_NOTE_OTHER_THEME_NAME,
   type LearnerNoteTarget,
@@ -93,6 +102,31 @@ function matches(
   return texts.some((text) => text?.toLowerCase().includes(query));
 }
 
+/** What 「シンラビに聞く」 / 「続けて聞く」 opens on this page (#624). */
+type ChatTarget = {
+  /** Same key = same entry: opening it again shows the conversation already there. */
+  key: string;
+  contentId: number;
+  kind: AiChatKind;
+  meta: { title: string; themeId: number; themeName: string; href: string };
+  question?: string;
+  turns?: SavedChatTurn[];
+};
+
+const UNSAVED_CHAT_CONFIRM =
+  "今の会話は、まだ復習リストに残していません。別のチャットを開くと消えますが、開きますか？";
+
+/** A note saved from the chat goes next to the notes of the same content (or theme). */
+function insertSavedNote(
+  notes: readonly SavedChatNoteView[],
+  note: SavedChatNoteView
+): SavedChatNoteView[] {
+  const sameContent = notes.findLastIndex((current) => current.contentId === note.contentId);
+  const sameTheme = notes.findLastIndex((current) => current.themeId === note.themeId);
+  const at = sameContent >= 0 ? sameContent + 1 : sameTheme >= 0 ? sameTheme + 1 : notes.length;
+  return [...notes.slice(0, at), note, ...notes.slice(at)];
+}
+
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
@@ -166,6 +200,7 @@ export function ReviewListClient({
   canAskChat = false,
   themes = [],
   contentTypes = {},
+  stripeEnabled = false,
   initialTab = "ai",
 }: {
   items: ReviewListItemView[];
@@ -178,6 +213,8 @@ export function ReviewListClient({
   themes?: ReviewListThemeOption[];
   /** Visible contents' types: what memos and saved answers can open in place (#624). */
   contentTypes?: Record<number, ContentType>;
+  /** For the chat's upgrade link when a trial learner runs out. */
+  stripeEnabled?: boolean;
   initialTab?: ReviewListTab;
 }) {
   const [tab, setTab] = useState<ReviewListTab>(
@@ -193,6 +230,65 @@ export function ReviewListClient({
   const [ownNotes, setOwnNotes] = useState(learnerNotes.notes);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The chat opens here instead of on the content page (#624). The session number remounts the
+  // panel so another entry starts its own conversation.
+  const [chat, setChat] = useState<(ChatTarget & { session: number }) | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatSession = useRef(0);
+  const chatUnsaved = useRef(false);
+  const onChatUnsavedChange = useCallback((unsaved: boolean) => {
+    chatUnsaved.current = unsaved;
+  }, []);
+
+  function openChat(target: ChatTarget) {
+    if (chat && chat.key === target.key) {
+      setChatOpen(true);
+      return;
+    }
+    if (chat && chatUnsaved.current && !window.confirm(UNSAVED_CHAT_CONFIRM)) {
+      return;
+    }
+    chatUnsaved.current = false;
+    chatSession.current += 1;
+    setChat({ ...target, session: chatSession.current });
+    setChatOpen(true);
+  }
+
+  function askAboutItem(item: ReviewListItemView) {
+    openChat({
+      key: `ask:${item.contentId}:${item.requirementKey}`,
+      contentId: item.contentId,
+      kind: "exercise",
+      meta: {
+        title: item.contentTitle,
+        themeId: item.themeId,
+        themeName: item.themeName,
+        href: item.href,
+      },
+      question: buildReviewItemQuestion(item),
+    });
+  }
+
+  function followUp(note: SavedChatNoteView) {
+    openChat({
+      key: `followup:${note.id}`,
+      contentId: note.contentId,
+      kind: contentTypes[note.contentId] === "exercise" ? "exercise" : "text",
+      meta: {
+        title: note.contentTitle,
+        themeId: note.themeId,
+        themeName: note.themeName,
+        href: note.href,
+      },
+      turns: savedChatNoteTurns(note),
+    });
+  }
+
+  function addSavedNote(row: SavedChatNoteRow) {
+    if (!chat) return;
+    const view = savedChatNoteViewFromRow(row, chat.meta);
+    setChatNotes((prev) => insertSavedNote(prev, view));
+  }
 
   // Only themes that hold at least one record, so the filter never offers an empty choice.
   const usedThemeIds = new Set<number>([
@@ -461,15 +557,15 @@ export function ReviewListClient({
                                   </Link>
                                 </Button>
                                 {canAskChat && (
-                                  // Only the key travels: the page rebuilds the question from the
-                                  // learner's own review, so the comment never lands in the URL.
-                                  <Button asChild variant="ghost" size="sm">
-                                    <Link
-                                      href={`${item.href}?ask=${encodeURIComponent(item.requirementKey)}`}
-                                    >
-                                      <MessageCircleQuestion className="size-4" />
-                                      シンラビに聞く
-                                    </Link>
+                                  // Prefilled only: nothing is sent (or counted) until the learner sends it (#614).
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => askAboutItem(item)}
+                                  >
+                                    <MessageCircleQuestion className="size-4" />
+                                    シンラビに聞く
                                   </Button>
                                 )}
                               </div>
@@ -570,8 +666,33 @@ export function ReviewListClient({
               }
               canAskChat={canAskChat}
               contentTypes={contentTypes}
+              onFollowUp={followUp}
             />
           ))}
+        {chat && (
+          <AiChatPanel
+            key={chat.session}
+            contentId={chat.contentId}
+            contentType={chat.kind}
+            stripeEnabled={stripeEnabled}
+            canSave
+            initialQuestion={chat.question}
+            initialTurns={chat.turns}
+            embedded={{
+              contentTitle: chat.meta.title,
+              open: chatOpen,
+              onOpenChange: setChatOpen,
+              onSaved: addSavedNote,
+              onUnsavedChange: onChatUnsavedChange,
+              // Closed too: on a phone the sheet would hide the tab it just switched to. The
+              // conversation stays and comes back with the same item's button.
+              onShowSaved: () => {
+                setTab("chat");
+                setChatOpen(false);
+              },
+            }}
+          />
+        )}
       </div>
     </ReviewListDetailCacheProvider>
   );
