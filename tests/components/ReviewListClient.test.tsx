@@ -233,13 +233,54 @@ describe("復習リストの画面", () => {
     expect(headings).toEqual(["テーマ1", "その他"]);
     // Tiles: name, a count per kind and the first record only.
     expect(recordTiles().map((tile) => tile.textContent)).toEqual([
-      "演習1AI指摘要復習 1シンラビ1要件1",
+      "演習1AI指摘要復習 1シンラビ相談1要件1",
       "演習3AI指摘要復習 1要件3",
-      "記事4メモ1自分で書いたメモ",
-      "その他のメモメモ1勉強の進め方",
+      // Memo cards lead with the memo's own title, the content name above it (#638).
+      "記事4自分で書いたメモメモ1本文",
+      "勉強の進め方メモ1",
     ]);
     expect(container.textContent).not.toContain("コメント1");
     expect(recordDialog()).toBeNull();
+  });
+
+  it("メモが2件以上のカードは、先頭のメモのタイトルに「ほか N 件」を添える", async () => {
+    await render({
+      items: [],
+      savedChatNotes: null,
+      learnerNotes: {
+        notes: [ownNote(40, { title: "一つ目" }), ownNote(42, { title: "二つ目" })],
+        targets,
+        loadFailed: false,
+      },
+    });
+    expect(recordTiles().map((tile) => tile.textContent)).toEqual([
+      "記事4一つ目ほか 1 件メモ2本文",
+    ]);
+  });
+
+  it("メモのカードの1行は、Markdown の記号を外して出す。テーマ全体のメモは「テーマ全体」を添える", async () => {
+    await render({
+      items: [],
+      savedChatNotes: null,
+      learnerNotes: {
+        notes: [
+          ownNote(40, { title: "コード", body: "```js\nconst a = 1;\n```" }),
+          ownNote(43, {
+            contentId: null,
+            contentTitle: null,
+            href: "/learn/1",
+            title: "テーマのまとめ",
+            body: "\n## - [x] 進め方",
+          }),
+        ],
+        targets,
+        loadFailed: false,
+      },
+    });
+    expect(recordTiles().map((tile) => tile.textContent)).toEqual([
+      "テーマ全体テーマのまとめメモ1進め方",
+      "記事4コードメモ1const a = 1;",
+    ]);
   });
 
   it("カードを押すと、そのコンテンツの記録をすべてモーダルで出す", async () => {
@@ -255,7 +296,7 @@ describe("復習リストの画面", () => {
 
     // The filters narrow the tiles, not the dialog: it is where the whole card is.
     await act(async () => chip("シンラビ")?.click());
-    expect(recordTiles().map((tile) => tile.textContent)).toEqual(["演習1シンラビ1質問50"]);
+    expect(recordTiles().map((tile) => tile.textContent)).toEqual(["演習1シンラビ相談1質問50"]);
     await openRecordCard("演習1");
     expect(dialogText()).toContain("コメント1");
   });
@@ -291,7 +332,7 @@ describe("復習リストの画面", () => {
     expect(dialogText()).not.toContain("コメント1");
     expect(chip("AI指摘")?.textContent).toContain("要復習 1");
     await closeRecordCard();
-    expect(recordTiles()[0].textContent).toBe("演習1シンラビ1質問50");
+    expect(recordTiles()[0].textContent).toBe("演習1シンラビ相談1質問50");
 
     const toggle = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(toggle.parentElement?.textContent).toContain("理解した指摘も表示（2）");
