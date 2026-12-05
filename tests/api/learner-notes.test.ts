@@ -48,6 +48,7 @@ beforeEach(() => {
         {
           contentId: 10,
           title: "c",
+          contentType: "text",
           themeId: 1,
           themeName: "t",
           phaseId: 1,

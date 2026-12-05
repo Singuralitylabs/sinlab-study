@@ -17,6 +17,7 @@ import {
 } from "@/app/lib/learner-notes";
 import {
   applyPublishedNestedThemeFilters,
+  type NestedThemeContentRow,
   type NestedThemeTree,
   orderContentsAcrossThemes,
 } from "@/app/lib/published-theme-tree";
@@ -31,7 +32,7 @@ import {
   reviewNoteKey,
   sortReviewItemsByLearningOrder,
 } from "@/app/lib/review-list";
-import type { ScoreKind } from "@/app/types";
+import type { ContentType, ScoreKind } from "@/app/types";
 import { createServerSupabaseClient } from "./supabase-server";
 
 export type ReviewNoteRow = {
@@ -45,6 +46,8 @@ export type ReviewNoteRow = {
 export type ReviewListContentMeta = {
   contentId: number;
   title: string;
+  /** Decides whether the list can open the content in place (#624). */
+  contentType: ContentType;
   themeId: number;
   themeName: string;
   phaseId: number;
@@ -227,7 +230,7 @@ export const fetchReviewListContentOrder = cache(
       supabase
         .from("learning_themes")
         .select(
-          "id, name, display_order, phases:learning_phases(id, name, display_order, is_appendix, contents:learning_contents(id, title, display_order, phase_id))"
+          "id, name, display_order, phases:learning_phases(id, name, display_order, is_appendix, contents:learning_contents(id, title, content_type, display_order, phase_id))"
         )
     ).order("display_order");
 
@@ -239,14 +242,15 @@ export const fetchReviewListContentOrder = cache(
     const metas = new Map<number, ReviewListContentMeta>();
     const order = new Map<number, number>();
     let rank = 0;
-    for (const { themeId, themeName, content } of orderContentsAcrossThemes(
-      (data ?? []) as NestedThemeTree[]
+    for (const { themeId, themeName, content, raw } of orderContentsAcrossThemes(
+      (data ?? []) as NestedThemeTree<NestedThemeContentRow & { content_type: ContentType }>[]
     )) {
       order.set(content.id, rank);
       rank += 1;
       metas.set(content.id, {
         contentId: content.id,
         title: content.title,
+        contentType: raw.content_type,
         themeId,
         themeName,
         phaseId: content.phaseId,
@@ -279,6 +283,8 @@ export async function buildReviewListForUser(userId: number): Promise<{
   items: ReviewListItemView[];
   orphanMemos: OrphanMemoView[];
   themes: ReviewListThemeOption[];
+  /** Every visible content's type, so memos and saved answers know what they can open (#624). */
+  contentTypes: Record<number, ContentType>;
   error: PostgrestError | null;
 }> {
   const [reviewsResult, notesResult, contentResult, manualStatusSince] = await Promise.all([
@@ -293,6 +299,7 @@ export async function buildReviewListForUser(userId: number): Promise<{
       items: [],
       orphanMemos: [],
       themes: [],
+      contentTypes: {},
       error: reviewsResult.error ?? notesResult.error ?? contentResult.error,
     };
   }
@@ -362,6 +369,9 @@ export async function buildReviewListForUser(userId: number): Promise<{
     items: views,
     orphanMemos,
     themes: listThemesInOrder(contentResult.metas),
+    contentTypes: Object.fromEntries(
+      [...contentResult.metas.values()].map((meta) => [meta.contentId, meta.contentType])
+    ),
     error: null,
   };
 }
