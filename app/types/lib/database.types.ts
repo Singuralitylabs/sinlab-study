@@ -13,15 +13,20 @@ export type Database = {
           answer: string;
           content_id: number;
           created_at: string;
+          follow_ups: Json | null;
           id: number;
+          memo: string | null;
           question: string;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           answer: string;
           content_id: number;
           created_at?: string;
+          follow_ups?: Json | null;
           id?: number;
+          memo?: string | null;
           question: string;
           user_id: number;
         };
@@ -29,7 +34,9 @@ export type Database = {
           answer?: string;
           content_id?: number;
           created_at?: string;
+          follow_ups?: Json | null;
           id?: number;
+          memo?: string | null;
           question?: string;
           user_id?: number;
         };
@@ -58,6 +65,7 @@ export type Database = {
           updated_at: string;
           updated_by: number | null;
         };
+        ComputedFields: never;
         Insert: {
           active_per_day?: number;
           id?: number;
@@ -96,6 +104,7 @@ export type Database = {
           updated_at: string;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           completion_tokens?: number | null;
           content_id?: number | null;
@@ -150,6 +159,7 @@ export type Database = {
           submission_id: number | null;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           action: string;
           affected_count: number;
@@ -210,6 +220,7 @@ export type Database = {
           updated_at: string;
           updated_by: number | null;
         };
+        ComputedFields: never;
         Insert: {
           active_per_content_per_day?: number;
           active_per_day?: number;
@@ -257,6 +268,7 @@ export type Database = {
           thoughts_tokens: number | null;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           completion_tokens?: number | null;
           counts_toward_limit?: boolean;
@@ -313,6 +325,7 @@ export type Database = {
           read_at: string;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           announcement_id: number;
           read_at?: string;
@@ -356,6 +369,7 @@ export type Database = {
           title: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           body: string;
           created_at?: string;
@@ -407,6 +421,7 @@ export type Database = {
           theme_name: string;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           certificate_no: string;
           created_at?: string;
@@ -449,6 +464,7 @@ export type Database = {
           locked_at: string;
           name: string;
         };
+        ComputedFields: never;
         Insert: {
           locked_at: string;
           name: string;
@@ -469,6 +485,7 @@ export type Database = {
           updated_at: string;
           updated_by: number | null;
         };
+        ComputedFields: never;
         Insert: {
           enabled?: boolean;
           kind: string;
@@ -508,6 +525,7 @@ export type Database = {
           sent_at: string | null;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           error?: string | null;
@@ -552,6 +570,7 @@ export type Database = {
           updated_at: string;
           updated_by: number | null;
         };
+        ComputedFields: never;
         Insert: {
           digest_daily_limit: number;
           id?: number;
@@ -610,6 +629,7 @@ export type Database = {
           updated_at: string;
           updated_by: number | null;
         };
+        ComputedFields: never;
         Insert: {
           body: string;
           subject: string;
@@ -640,6 +660,7 @@ export type Database = {
           id: number;
           user_id: number | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: never;
@@ -671,6 +692,7 @@ export type Database = {
           user_agent: string | null;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           body: string;
           category: string;
@@ -694,6 +716,62 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "feedbacks_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      learner_notes: {
+        Row: {
+          body: string;
+          content_id: number | null;
+          created_at: string;
+          id: number;
+          theme_id: number | null;
+          title: string;
+          updated_at: string;
+          user_id: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string;
+          content_id?: number | null;
+          created_at?: string;
+          id?: number;
+          theme_id?: number | null;
+          title: string;
+          updated_at?: string;
+          user_id: number;
+        };
+        Update: {
+          body?: string;
+          content_id?: number | null;
+          created_at?: string;
+          id?: number;
+          theme_id?: number | null;
+          title?: string;
+          updated_at?: string;
+          user_id?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "learner_notes_content_id_fkey";
+            columns: ["content_id"];
+            isOneToOne: false;
+            referencedRelation: "learning_contents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "learner_notes_theme_id_fkey";
+            columns: ["theme_id"];
+            isOneToOne: false;
+            referencedRelation: "learning_themes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "learner_notes_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "users";
@@ -730,6 +808,7 @@ export type Database = {
           updated_at: string | null;
           video_url: string | null;
         };
+        ComputedFields: never;
         Insert: {
           allowed_submission_types?: string;
           code_language?: string;
@@ -739,7 +818,7 @@ export type Database = {
           display_order?: number | null;
           exercise_instructions?: string | null;
           grading_rubric?: Json | null;
-          has_grading_requirements?: boolean | null;
+          has_grading_requirements?: never;
           hint?: string | null;
           id?: number;
           is_deleted?: boolean | null;
@@ -767,7 +846,7 @@ export type Database = {
           display_order?: number | null;
           exercise_instructions?: string | null;
           grading_rubric?: Json | null;
-          has_grading_requirements?: boolean | null;
+          has_grading_requirements?: never;
           hint?: string | null;
           id?: number;
           is_deleted?: boolean | null;
@@ -809,6 +888,7 @@ export type Database = {
           theme_id: number;
           updated_at: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string | null;
           description?: string | null;
@@ -845,6 +925,7 @@ export type Database = {
       };
       learning_themes: {
         Row: {
+          ai_review_code_examples: boolean;
           created_at: string | null;
           description: string | null;
           display_order: number | null;
@@ -858,7 +939,9 @@ export type Database = {
           theme_color: string | null;
           updated_at: string | null;
         };
+        ComputedFields: never;
         Insert: {
+          ai_review_code_examples?: boolean;
           created_at?: string | null;
           description?: string | null;
           display_order?: number | null;
@@ -873,6 +956,7 @@ export type Database = {
           updated_at?: string | null;
         };
         Update: {
+          ai_review_code_examples?: boolean;
           created_at?: string | null;
           description?: string | null;
           display_order?: number | null;
@@ -892,7 +976,7 @@ export type Database = {
         Row: {
           created_at: string;
           created_by: number | null;
-          files: Json;
+          files: NonNullable<Json>;
           id: number;
           is_published: boolean;
           kind: string;
@@ -900,10 +984,11 @@ export type Database = {
           title: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: number | null;
-          files: Json;
+          files: NonNullable<Json>;
           id?: number;
           is_published?: boolean;
           kind: string;
@@ -914,7 +999,7 @@ export type Database = {
         Update: {
           created_at?: string;
           created_by?: number | null;
-          files?: Json;
+          files?: NonNullable<Json>;
           id?: number;
           is_published?: boolean;
           kind?: string;
@@ -942,6 +1027,7 @@ export type Database = {
           sent_at: string | null;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           error?: string | null;
@@ -982,6 +1068,7 @@ export type Database = {
           user_agent: string | null;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           auth: string;
           created_at?: string;
@@ -1029,6 +1116,7 @@ export type Database = {
           question_type: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           choices?: string[];
           content_id: number;
@@ -1073,16 +1161,19 @@ export type Database = {
           created_at: string;
           id: number;
           memo: string | null;
+          reopened_at: string | null;
           requirement_key: string | null;
           understood_at: string | null;
           updated_at: string;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           content_id: number;
           created_at?: string;
           id?: number;
           memo?: string | null;
+          reopened_at?: string | null;
           requirement_key?: string | null;
           understood_at?: string | null;
           updated_at?: string;
@@ -1093,6 +1184,7 @@ export type Database = {
           created_at?: string;
           id?: number;
           memo?: string | null;
+          reopened_at?: string | null;
           requirement_key?: string | null;
           understood_at?: string | null;
           updated_at?: string;
@@ -1121,6 +1213,7 @@ export type Database = {
           processed_at: string;
           type: string;
         };
+        ComputedFields: never;
         Insert: {
           id: string;
           processed_at?: string;
@@ -1150,6 +1243,7 @@ export type Database = {
           updated_at: string;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           became_active_at?: string | null;
           became_terminal_at?: string | null;
@@ -1204,6 +1298,7 @@ export type Database = {
           url: string | null;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           code_content?: string | null;
           code_files?: Json | null;
@@ -1255,6 +1350,7 @@ export type Database = {
           retry_started_at: string | null;
           user_id: number;
         };
+        ComputedFields: never;
         Insert: {
           completed_at?: string | null;
           content_id: number;
@@ -1316,6 +1412,7 @@ export type Database = {
           terms_accepted_at: string | null;
           updated_at: string | null;
         };
+        ComputedFields: never;
         Insert: {
           auth_id: string;
           avatar_url?: string | null;
@@ -1433,7 +1530,7 @@ export type Database = {
         Returns: boolean;
       };
       get_coming_soon_themes: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           description: string;
           display_order: number;
@@ -1465,17 +1562,20 @@ export type Database = {
         }[];
       };
       get_students_progress_summary: {
-        Args: never;
+        Args: Record<PropertyKey, never>;
         Returns: {
           completed_count: number;
           last_activity: string;
           user_id: number;
         }[];
       };
-      get_user_id: { Args: never; Returns: number };
-      get_user_membership_type: { Args: never; Returns: string };
-      get_user_role: { Args: never; Returns: string };
-      get_user_status: { Args: never; Returns: string };
+      get_user_id: { Args: Record<PropertyKey, never>; Returns: number };
+      get_user_membership_type: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
+      };
+      get_user_role: { Args: Record<PropertyKey, never>; Returns: string };
+      get_user_status: { Args: Record<PropertyKey, never>; Returns: string };
       get_weekly_funnel: {
         Args: { weeks?: number };
         Returns: {
@@ -1498,7 +1598,7 @@ export type Database = {
           question_type: string;
         }[];
       };
-      keepalive: { Args: never; Returns: number };
+      keepalive: { Args: Record<PropertyKey, never>; Returns: number };
       learning_content_requires_review_pass: {
         Args: { p_content_id: number };
         Returns: boolean;
@@ -1530,6 +1630,10 @@ export type Database = {
       replace_quiz_questions: {
         Args: { p_content_id: number; p_questions: Json };
         Returns: undefined;
+      };
+      review_list_manual_status_since: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
       };
     };
     Enums: {

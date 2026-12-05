@@ -435,6 +435,7 @@ export async function createTheme(theme: {
   insertAfterId: number | null;
   is_published?: boolean;
   is_coming_soon?: boolean;
+  ai_review_code_examples?: boolean;
   image_url?: string | null;
   theme_color?: string | null;
 }): Promise<{ data: LearningTheme | null; error: PostgrestError | null }> {
@@ -459,6 +460,7 @@ export async function createTheme(theme: {
       description: theme.description,
       is_published: theme.is_published,
       is_coming_soon: theme.is_coming_soon,
+      ai_review_code_examples: theme.ai_review_code_examples,
       image_url: theme.image_url,
       theme_color: theme.theme_color,
       display_order: displayOrder,

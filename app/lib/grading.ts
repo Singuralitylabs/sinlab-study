@@ -8,6 +8,7 @@ import {
   STATUS_POINTS,
 } from "@/app/constants/grading";
 import type { GradingRequirement, ReviewJson, ScoreKind } from "@/app/types";
+import { asReviewAnnotations, formatAnnotationRange } from "./review-annotations";
 
 /**
  * 0-100 integer, or null when there are no requirements to average (URL submissions). Scores and
@@ -75,9 +76,17 @@ export function asReviewJson(value: unknown): ReviewJson | null {
       typeof item.status === "string" &&
       (REQUIREMENT_STATUSES as readonly string[]).includes(item.status) &&
       typeof item.comment === "string" &&
-      (item.name === undefined || typeof item.name === "string")
+      (item.name === undefined || typeof item.name === "string") &&
+      (item.hint === undefined || typeof item.hint === "string")
   );
-  return requirementsValid ? (value as ReviewJson) : null;
+  if (!requirementsValid) {
+    return null;
+  }
+  const reviewJson = value as ReviewJson;
+  // Annotations are an extra (#610): a malformed one is skipped rather than hiding the review.
+  return value.annotations === undefined
+    ? reviewJson
+    : { ...reviewJson, annotations: asReviewAnnotations(value.annotations) };
 }
 
 const STATUS_LABELS: Record<ReviewJson["requirements"][number]["status"], string> = {
@@ -126,6 +135,17 @@ export function renderReviewMarkdown(
       return `- **${name}**: ${STATUS_LABELS[requirement.status]} — ${requirement.comment}`;
     });
     sections.push(`## 1. 要件達成度\n${lines.join("\n")}`);
+  }
+
+  // review_content is the fallback display and what admins read in raw form, so the #610 extras
+  // go in as plain lines. Hints are left out: they are folded on screen so learners try first.
+  const annotations = reviewJson.annotations ?? [];
+  if (annotations.length > 0) {
+    const lines = annotations.map(
+      (annotation) =>
+        `- \`${annotation.file}\` ${formatAnnotationRange(annotation)}: ${annotation.comment}`
+    );
+    sections.push(`## 指摘箇所\n${lines.join("\n")}`);
   }
 
   // URL reviews pin the level to "fair" because the model never saw the code. Showing that

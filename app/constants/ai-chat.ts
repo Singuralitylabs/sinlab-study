@@ -87,6 +87,15 @@ export const AI_CHAT_TOTAL_BUDGET_MS = 25_000;
  */
 export const AI_CHAT_STALE_AFTER_MS = 60_000;
 
+/**
+ * Turns kept when a whole conversation is saved (the DB CHECK on follow_ups allows this minus 1).
+ * A longer conversation keeps its latest turns.
+ */
+export const AI_CHAT_SAVED_CONVERSATION_MAX_TURNS = 10;
+
+/** Learner's memo on a saved answer (the DB CHECK on ai_chat_saved_notes.memo mirrors it). */
+export const AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH = 500;
+
 /** Saved answers per user; beyond this POST /api/ai-chat/saved-notes returns 409. */
 export const AI_CHAT_SAVED_NOTES_MAX_PER_USER = 300;
 

@@ -112,7 +112,11 @@ from (
     ('public.get_user_status()', 'service_role', true),
     ('public.get_user_membership_type()', 'anon', false),
     ('public.get_user_membership_type()', 'authenticated', true),
-    ('public.get_user_membership_type()', 'service_role', true)
+    ('public.get_user_membership_type()', 'service_role', true),
+    -- Review list: release-time constant read by signed-in learners and the email digest
+    ('public.review_list_manual_status_since()', 'anon', false),
+    ('public.review_list_manual_status_since()', 'authenticated', true),
+    ('public.review_list_manual_status_since()', 'service_role', true)
 ) as t(signature, role_name, expected);
 
 -- update_updated_at_column() is a trigger function whose EXECUTE roles docs/database.md does not
@@ -163,6 +167,7 @@ select is(
     'quiz_question_revision(text,text,text[])',
     'record_content_view(integer,integer)',
     'replace_quiz_questions(integer,jsonb)',
+    'review_list_manual_status_since()',
     'stamp_stripe_subscription_funnel_times()',
     'update_updated_at_column()'
   ]::text[],
