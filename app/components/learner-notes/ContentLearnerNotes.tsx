@@ -3,6 +3,7 @@
 import { NotebookPen, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { MemoMarkdown } from "@/app/components/learner-notes/MarkdownMemoInput";
 import { LEARNER_NOTE_OPEN_EVENT } from "@/app/constants/review-list";
 import type { LearnerNoteRow } from "@/app/lib/learner-notes";
 import { Button } from "@/components/ui/button";
@@ -131,11 +132,7 @@ export function ContentLearnerNotes({
                   </Button>
                 </div>
               </div>
-              {note.body && (
-                <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
-                  {note.body}
-                </p>
-              )}
+              {note.body && <MemoMarkdown content={note.body} className="mt-1" />}
             </li>
           ))}
         </ul>

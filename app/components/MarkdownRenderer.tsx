@@ -19,6 +19,7 @@ import { visit } from "unist-util-visit";
 import { isExternalHref } from "@/app/lib/external-link";
 import hcl from "@/app/lib/highlight-hcl";
 import { resolveMarkdownImageWidth } from "@/app/lib/markdown-image-width";
+import { remarkSoftBreaks } from "@/app/lib/remark-soft-breaks";
 import { cn } from "@/lib/utils";
 
 // Shared component without "use client": no hooks or Node-only APIs, so the same implementation
@@ -190,6 +191,8 @@ function MarkdownLink({ node, href, children, ...props }: MarkdownTagProps<"a">)
 interface MarkdownRendererProps {
   content: string;
   className?: string;
+  /** Every newline is a line break: for learner-written memos that were plain text before. */
+  breaks?: boolean;
 }
 
 // Skip re-render/re-highlight unless content/className change (in AIReviewDisplay the parent
@@ -197,6 +200,7 @@ interface MarkdownRendererProps {
 export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   className,
+  breaks = false,
 }: MarkdownRendererProps) {
   return (
     <div
@@ -206,7 +210,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       )}
     >
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={breaks ? [remarkGfm, remarkSoftBreaks] : [remarkGfm]}
         rehypePlugins={[rehypeHighlightSubset]}
         components={{ pre: MarkdownPre, table: MarkdownTable, img: MarkdownImage, a: MarkdownLink }}
       >

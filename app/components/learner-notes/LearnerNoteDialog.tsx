@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { MarkdownMemoInput } from "@/app/components/learner-notes/MarkdownMemoInput";
 import {
   LEARNER_NOTE_BODY_MAX_LENGTH,
   LEARNER_NOTE_TITLE_MAX_LENGTH,
@@ -17,7 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 
 /** Select value for 「その他」 (no theme). Theme ids are positive, so it cannot collide. */
 const OTHER_THEME_VALUE = "other";
@@ -128,7 +128,7 @@ export function LearnerNoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <form onSubmit={(event) => void submit(event)} className="grid gap-4">
+        <form onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4">
           <DialogHeader>
             <DialogTitle>{headerTitle}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
@@ -164,14 +164,13 @@ export function LearnerNoteDialog({
               required
             />
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="learner-note-body">メモ（任意）</Label>
-            <Textarea
+            <MarkdownMemoInput
               id="learner-note-body"
               value={body}
               maxLength={LEARNER_NOTE_BODY_MAX_LENGTH}
-              onChange={(event) => setBody(event.target.value)}
-              rows={5}
+              onChange={setBody}
             />
             <p className="text-right text-xs text-muted-foreground">
               {body.length}/{LEARNER_NOTE_BODY_MAX_LENGTH}
