@@ -434,6 +434,8 @@ export function ReviewListClient({
           section.cards.some((card) => card.key === openCardKey)
         );
   const openCard = openSection?.cards.find((card) => card.key === openCardKey) ?? null;
+  // Forget a card that is gone, or a new record under the same key would reopen the dialog.
+  if (openCardKey !== null && openCard === null) setOpenCardKey(null);
 
   // What the empty state is about: nothing of the picked kind at all, or nothing matching.
   const recordsOfFilter =
@@ -652,7 +654,7 @@ export function ReviewListClient({
           </label>
         )}
 
-        {error && (
+        {error && openCard === null && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
@@ -735,6 +737,7 @@ export function ReviewListClient({
 
         <RecordCardDialog
           card={openCard}
+          error={error}
           themeName={openSection?.themeName ?? ""}
           contentType={openCard?.contentId == null ? undefined : contentTypes[openCard.contentId]}
           actions={{

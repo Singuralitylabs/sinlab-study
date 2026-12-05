@@ -459,7 +459,7 @@ export type RecordCard = {
   chats: SavedChatNoteView[];
 };
 
-/** What the tile says first: the newest open flag, else the first note, else the first answer. */
+/** What the tile says first: the first open flag, else the first note, else the first answer. */
 function tileSummary(card: RecordCard): string {
   const flag = card.flags.find((item) => !item.reviewed) ?? card.flags[0];
   if (flag) return flag.requirementName;
@@ -612,21 +612,31 @@ export function RecordCardBody({
 
 /** The whole card of one tile (#636). Scrolls inside so a long card fits a phone screen. */
 export function RecordCardDialog({
-  card,
-  themeName,
-  contentType,
+  card: openCard,
+  themeName: openThemeName,
+  contentType: openContentType,
+  error,
   actions,
   onClose,
 }: {
   card: RecordCard | null;
   themeName: string;
   contentType: ContentType | undefined;
+  /** The list's error: the list is behind the overlay, so the dialog must say it. */
+  error: string | null;
   actions: ReviewListActions;
   onClose: () => void;
 }) {
+  // Radix keeps the content on screen for the closing animation: keep drawing the last card
+  // instead of an empty frame.
+  const last = useRef({ card: openCard, themeName: openThemeName, contentType: openContentType });
+  if (openCard) {
+    last.current = { card: openCard, themeName: openThemeName, contentType: openContentType };
+  }
+  const { card, themeName, contentType } = last.current;
   return (
     <Dialog
-      open={card !== null}
+      open={openCard !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
@@ -647,6 +657,11 @@ export function RecordCardDialog({
               </DialogTitle>
             </DialogHeader>
             <div className="min-h-0 overflow-y-auto px-5 pt-2 pb-4">
+              {error && (
+                <p role="alert" className="py-2 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
               <RecordCardBody
                 key={card.key}
                 card={card}

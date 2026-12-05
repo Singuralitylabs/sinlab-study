@@ -329,7 +329,8 @@ describe("復習リストの画面", () => {
     await openRecordCard("要件1");
     await act(async () => buttonByExactText("理解した")?.click());
     expect(dialogText()).toContain("コメント1");
-    expect(container.textContent).toContain("保存に失敗しました");
+    // The list is behind the overlay: the dialog must say it.
+    expect(recordDialog()?.querySelector('[role="alert"]')?.textContent).toBe("保存に失敗しました");
   });
 
   it("一言メモと「シンラビに聞く」は「…」から。メモは書いたときだけ表示する", async () => {
@@ -379,8 +380,51 @@ describe("復習リストの画面", () => {
     await menuAction("自分で書いたメモ", "削除");
     expect(document.body.textContent).not.toContain("自分で書いたメモ");
     expect(chip("メモ")?.textContent).toContain("1");
-    // Nothing left on that content: the dialog closes with it.
+    // Nothing left on that content: the dialog closes with it, and stays closed when a new
+    // record of the same card comes back.
     expect(recordDialog()).toBeNull();
+  });
+
+  it("最後の記録を消して閉じたモーダルは、同じカードに記録が戻っても勝手に開かない", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? {
+              ok: true,
+              json: async () => ({
+                note: {
+                  id: 60,
+                  theme_id: null,
+                  content_id: null,
+                  title: "新しいメモ",
+                  body: "",
+                  created_at: "2026-12-05T00:00:00Z",
+                  updated_at: "2026-12-05T00:00:00Z",
+                },
+              }),
+            }
+          : { ok: true, json: async () => ({}) }
+      )
+    );
+    await render({ items: [], savedChatNotes: null });
+    await menuAction("勉強の進め方", "削除");
+    expect(recordDialog()).toBeNull();
+
+    await act(async () => buttonByText("メモを追加")?.click());
+    const select = document.querySelector<HTMLSelectElement>("#learner-note-theme");
+    await act(async () => {
+      if (select) select.value = "other";
+      select?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await typeInto(document.querySelector("#learner-note-title") as HTMLInputElement, "新しいメモ");
+    await act(async () =>
+      document
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    );
+    expect(recordTiles().some((tile) => tile.textContent?.includes("新しいメモ"))).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("「開く」は押したときに初めて取り、いちばん新しい指摘の提出・模範回答・もう一度解くを出す", async () => {
@@ -497,7 +541,7 @@ describe("復習リストの画面", () => {
     await act(async () => buttonByText("指摘をまとめて理解した")?.click());
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(chip("AI指摘")?.textContent).toContain("要復習 1");
-    expect(container.textContent).toContain("保存に失敗しました");
+    expect(dialogText()).toContain("保存に失敗しました");
     expect(buttonByText("指摘をまとめて理解した")).toBeUndefined();
   });
 
