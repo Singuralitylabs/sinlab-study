@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useState } from "react";
+import { MarkdownMemoInput, MemoMarkdown } from "@/app/components/learner-notes/MarkdownMemoInput";
 import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { ReviewNoteMemoField } from "@/app/components/ReviewNoteEditor";
 import { AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH } from "@/app/constants/ai-chat";
@@ -22,7 +23,6 @@ import type { ReviewListItemView } from "@/app/services/api/review-list-server";
 import type { ContentType } from "@/app/types";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Textarea } from "@/components/ui/textarea";
 import { ReviewListDetailToggle } from "./ReviewListDetailPanel";
 
 export type RecordKind = "ai" | "memo" | "chat";
@@ -215,9 +215,7 @@ function NoteEntry({ note, actions }: { note: LearnerNoteView; actions: ReviewLi
             <RecordTag kind="memo" />
             <p className="text-sm font-medium">{note.title}</p>
           </div>
-          {note.body && (
-            <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{note.body}</p>
-          )}
+          {note.body && <MemoMarkdown content={note.body} className="mt-1" />}
           <p className="mt-1 text-xs text-muted-foreground">{formatDate(note.createdAt)} に追加</p>
         </div>
         <RecordMenu
@@ -290,12 +288,12 @@ function ChatMemoEditor({
         void save(draft);
       }}
     >
-      <Textarea
+      <MarkdownMemoInput
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={setDraft}
         maxLength={AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH}
         rows={3}
-        aria-label="この回答へのメモ"
+        ariaLabel="この回答へのメモ"
         placeholder="分かったこと、あとで試したいことなど"
         autoFocus
       />
@@ -412,9 +410,9 @@ function ChatEntry({ note, actions }: { note: SavedChatNoteView; actions: Review
         />
       ) : (
         note.memo && (
-          <p className="whitespace-pre-wrap rounded-md border-l-4 border-primary bg-muted/50 px-3 py-2 text-sm">
-            {note.memo}
-          </p>
+          <div className="rounded-md border-l-4 border-primary bg-muted/50 px-3 py-2">
+            <MemoMarkdown content={note.memo} />
+          </div>
         )
       )}
     </li>
