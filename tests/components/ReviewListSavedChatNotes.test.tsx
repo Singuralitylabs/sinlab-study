@@ -44,9 +44,22 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
   });
 
   const buttonByText = (text: string) =>
-    [...container.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+  const openMenu = async (text: string) => {
+    const trigger = [...container.querySelectorAll('button[aria-label="ほかの操作"]')].find(
+      (button) => button.closest("li")?.textContent?.includes(text)
+    ) as HTMLButtonElement;
+    await act(async () => {
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      trigger.click();
+    });
+  };
+  const chatChip = () =>
+    [...container.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) =>
+      b.textContent?.includes("シンラビ")
+    );
 
-  it("続けて2件消しても両方消え、別のタブから戻っても消えたまま。件数も減る", async () => {
+  it("続けて2件消しても両方消え、絞り込みを替えて戻っても消えたまま。件数も減る", async () => {
     const resolvers: (() => void)[] = [];
     vi.stubGlobal(
       "fetch",
@@ -66,33 +79,26 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
         />
       );
     });
-    await act(async () => {
-      buttonByText("シンラビに聞いたこと")?.click();
-    });
-    const deleteButtons = () => [...container.querySelectorAll('button[aria-label="削除"]')];
-    await act(async () => {
-      (deleteButtons()[0] as HTMLElement).click();
-      (deleteButtons()[1] as HTMLElement).click();
-    });
+    await act(async () => chatChip()?.click());
+    await openMenu("質問1");
+    await act(async () => buttonByText("削除")?.click());
+    await openMenu("質問2");
+    await act(async () => buttonByText("削除")?.click());
     await act(async () => {
       for (const resolve of resolvers) resolve();
     });
     expect(container.textContent).not.toContain("質問1");
     expect(container.textContent).not.toContain("質問2");
     expect(container.textContent).toContain("質問3");
-    expect(container.textContent).toContain("シンラビに聞いたこと（1）");
+    expect(chatChip()?.textContent).toContain("1");
 
-    await act(async () => {
-      buttonByText("AIレビューの指摘")?.click();
-    });
-    await act(async () => {
-      buttonByText("シンラビに聞いたこと")?.click();
-    });
+    await act(async () => buttonByText("すべて")?.click());
+    await act(async () => chatChip()?.click());
     expect(container.textContent).not.toContain("質問1");
     expect(container.textContent).toContain("質問3");
   });
 
-  it("会話は全部のやり取りを出し、メモを書け、続けて聞くのボタンが出る", async () => {
+  it("回答にメモを書け、続けて聞くは「…」に出る", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -105,20 +111,14 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
         <ReviewListClient
           items={[]}
           orphanMemos={[]}
-          savedChatNotes={{
-            notes: [{ ...note(1), followUps: [{ question: "追加の質問", answer: "追加の回答" }] }],
-            loadFailed: false,
-          }}
+          savedChatNotes={{ notes: [note(1)], loadFailed: false }}
           canAskChat
           initialTab="chat"
         />
       );
     });
-    expect(container.textContent).toContain("会話（2往復）");
-    expect(container.textContent).toContain("追加の質問");
-    expect(container.textContent).toContain("追加の回答");
+    await openMenu("質問1");
     expect(buttonByText("続けて聞く")).toBeDefined();
-
     await act(async () => buttonByText("メモを書く")?.click());
     const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
     await act(async () => {
@@ -128,16 +128,9 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     });
     await act(async () => buttonByText("保存する")?.click());
     expect(container.textContent).toContain("for で回す");
+    expect(container.querySelector("textarea")).toBeNull();
+    await openMenu("質問1");
     expect(buttonByText("メモを直す")).toBeDefined();
-
-    // Found by the memo text too.
-    const search = container.querySelector('input[type="search"]') as HTMLInputElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(search, "for で");
-      search.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(container.textContent).toContain("質問1");
   });
 
   it("シンラビがオフなら続けて聞くを出さない", async () => {
@@ -151,6 +144,8 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
         />
       );
     });
-    expect(container.textContent).not.toContain("続けて聞く");
+    await openMenu("質問1");
+    expect(buttonByText("続けて聞く")).toBeUndefined();
+    expect(buttonByText("削除")).toBeDefined();
   });
 });

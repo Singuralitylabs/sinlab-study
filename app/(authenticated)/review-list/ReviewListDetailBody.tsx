@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { SubmissionCodeBlock } from "@/app/components/SubmissionCodeBlock";
 import type { ReviewListDetail } from "@/app/lib/review-list-detail";
+import { Button } from "@/components/ui/button";
 
 const PRE_CLASS =
   "rounded-lg bg-muted px-4 py-3 text-sm font-mono overflow-x-auto whitespace-pre max-w-full";
@@ -86,6 +87,11 @@ export default function ReviewListDetailBody({
         <p className="text-sm text-muted-foreground">
           再挑戦中のため、模範回答はもう一度提出したあとに表示します。
         </p>
+      )}
+      {forItem && (
+        <Button asChild variant="outline" size="sm">
+          <Link href={href}>もう一度解く</Link>
+        </Button>
       )}
     </div>
   );

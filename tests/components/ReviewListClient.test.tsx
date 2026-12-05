@@ -10,8 +10,16 @@ vi.mock("next/link", () => ({
     <a href={href}>{children}</a>
   ),
 }));
+vi.mock("next/image", () => ({
+  default: ({ alt }: { alt: string }) => <span data-alt={alt} />,
+}));
 
-import { ReviewListClient } from "@/app/(authenticated)/review-list/ReviewListClient";
+import {
+  buildRecordSections,
+  ReviewListClient,
+} from "@/app/(authenticated)/review-list/ReviewListClient";
+import type { SavedChatNoteView } from "@/app/lib/ai-chat-saved-notes";
+import type { LearnerNoteTarget, LearnerNoteView } from "@/app/lib/learner-notes";
 import type { ReviewListItemView } from "@/app/services/api/review-list-server";
 
 const item = (
@@ -41,6 +49,90 @@ const item = (
   ...overrides,
 });
 
+const ownNote = (id: number, overrides: Partial<LearnerNoteView> = {}): LearnerNoteView => ({
+  id,
+  themeId: 1,
+  themeName: "テーマ1",
+  contentId: 4,
+  contentTitle: "記事4",
+  href: "/learn/1/1/4",
+  title: `メモ${id}`,
+  body: "本文",
+  createdAt: "2026-11-01T00:00:00Z",
+  updatedAt: "2026-11-01T00:00:00Z",
+  ...overrides,
+});
+
+const chatNote = (id: number, overrides: Partial<SavedChatNoteView> = {}): SavedChatNoteView => ({
+  id,
+  contentId: 1,
+  contentTitle: "演習1",
+  themeId: 1,
+  themeName: "テーマ1",
+  href: "/learn/1/1/1",
+  question: `質問${id}`,
+  answer: `回答${id}`,
+  followUps: [],
+  memo: null,
+  createdAt: "2026-11-17T00:00:00Z",
+  ...overrides,
+});
+
+const targets: LearnerNoteTarget[] = [
+  {
+    themeId: 1,
+    themeName: "テーマ1",
+    contents: [
+      { contentId: 1, title: "演習1", href: "/learn/1/1/1" },
+      { contentId: 3, title: "演習3", href: "/learn/1/1/3" },
+      { contentId: 4, title: "記事4", href: "/learn/1/1/4" },
+    ],
+  },
+  {
+    themeId: 2,
+    themeName: "テーマ2",
+    contents: [{ contentId: 2, title: "演習2", href: "/learn/2/1/2" }],
+  },
+];
+
+const detailJson = (body: string, url = "https://example.com/mine") => ({
+  contentType: "exercise",
+  body,
+  flagged: {
+    requirementName: "要件",
+    status: "unmet",
+    comment: "c",
+    submission: { type: "url", url },
+  },
+  referenceAnswer: "模範の答え",
+  referenceAnswerHiddenForRetry: false,
+});
+
+describe("復習リストの並び (#632)", () => {
+  it("テーマ・コンテンツの学習順に、1コンテンツ1枚。テーマ全体のメモは先頭、その他は最後", () => {
+    const sections = buildRecordSections(
+      [item(3, 1), item(1, 1), item(2, 2)],
+      [
+        ownNote(10, { contentId: null, contentTitle: null, href: "/learn/1" }),
+        ownNote(11, { themeId: null, themeName: "その他", contentId: null, href: null }),
+        ownNote(12, { contentId: 1 }),
+      ],
+      [chatNote(20, { contentId: 3, contentTitle: "演習3" })],
+      targets
+    );
+    expect(sections.map((section) => section.themeName)).toEqual(["テーマ1", "テーマ2", "その他"]);
+    expect(sections[0].cards.map((card) => [card.contentId, card.title])).toEqual([
+      [null, null],
+      [1, "演習1"],
+      [3, "演習3"],
+    ]);
+    const content1 = sections[0].cards[1];
+    expect(content1.flags).toHaveLength(1);
+    expect(content1.notes.map((note) => note.id)).toEqual([12]);
+    expect(sections[0].cards[2].chats.map((note) => note.id)).toEqual([20]);
+  });
+});
+
 describe("復習リストの画面", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -57,8 +149,38 @@ describe("復習リストの画面", () => {
     vi.unstubAllGlobals();
   });
 
-  const buttonByText = (text: string) =>
-    [...container.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+  const buttons = () => [...document.querySelectorAll("button")];
+  const buttonByText = (text: string) => buttons().find((b) => b.textContent?.includes(text));
+  const chip = (text: string) =>
+    [...container.querySelectorAll("button[aria-pressed]")].find((b) =>
+      b.textContent?.includes(text)
+    ) as HTMLButtonElement | undefined;
+  /** Opens the 「…」 menu of the entry showing `text` and picks `label`. */
+  const menuAction = async (text: string, label: string) => {
+    const trigger = [...container.querySelectorAll('button[aria-label="ほかの操作"]')].find(
+      (button) => button.closest("li")?.textContent?.includes(text)
+    ) as HTMLButtonElement;
+    await act(async () => {
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      trigger.click();
+    });
+    await act(async () => buttonByText(label)?.click());
+  };
+  const waitForText = async (text: string) => {
+    for (let i = 0; i < 20 && !container.textContent?.includes(text); i += 1) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+  };
+  const typeInto = async (element: HTMLTextAreaElement | HTMLInputElement, text: string) => {
+    const proto =
+      element instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(element, text);
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
 
   const render = async (props: Partial<Parameters<typeof ReviewListClient>[0]> = {}) => {
     await act(async () => {
@@ -72,20 +194,8 @@ describe("復習リストの画面", () => {
           orphanMemos={[]}
           learnerNotes={{
             notes: [
-              {
-                id: 40,
-                themeId: 1,
-                themeName: "テーマ1",
-                contentId: 4,
-                contentTitle: "記事4",
-                href: "/learn/1/1/4",
-                title: "自分で書いたメモ",
-                body: "本文",
-                createdAt: "2026-11-01T00:00:00Z",
-                updatedAt: "2026-11-01T00:00:00Z",
-              },
-              {
-                id: 41,
+              ownNote(40, { title: "自分で書いたメモ" }),
+              ownNote(41, {
                 themeId: null,
                 themeName: "その他",
                 contentId: null,
@@ -93,199 +203,174 @@ describe("復習リストの画面", () => {
                 href: null,
                 title: "勉強の進め方",
                 body: "",
-                createdAt: "2026-11-02T00:00:00Z",
-                updatedAt: "2026-11-02T00:00:00Z",
-              },
+              }),
             ],
-            targets: [
-              {
-                themeId: 1,
-                themeName: "テーマ1",
-                contents: [{ contentId: 4, title: "記事4", href: "/learn/1/1/4" }],
-              },
-            ],
+            targets,
             loadFailed: false,
           }}
-          savedChatNotes={null}
+          savedChatNotes={{ notes: [chatNote(50)], loadFailed: false }}
           themes={[
             { themeId: 1, themeName: "テーマ1" },
             { themeId: 2, themeName: "テーマ2" },
             { themeId: 9, themeName: "記録のないテーマ" },
           ]}
+          contentTypes={{ 1: "exercise", 2: "exercise", 3: "exercise", 4: "text" }}
           {...props}
         />
       );
     });
   };
 
-  it("要復習・復習済みの2つを切り替え、件数は要復習だけを数える。達成済みも要復習に残り印が付く", async () => {
+  it("3種類の記録を1つの一覧に、色付きのタグで並べる。タブはない", async () => {
     await render();
-    expect(buttonByText("克服済み")).toBeUndefined();
-    expect(container.textContent).toContain("AIレビューの指摘（2）");
-    expect(container.textContent).toContain("要件1");
-    expect(container.textContent).toContain("要件3");
-    expect(container.textContent).toContain("再提出で達成済み");
-    expect(container.textContent).not.toContain("要件2");
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
+    const card1 = [...container.querySelectorAll("li")].find((li) =>
+      li.querySelector('a[href="/learn/1/1/1"]')
+    );
+    expect(card1?.textContent).toContain("AI指摘");
+    expect(card1?.textContent).toContain("要件1");
+    expect(card1?.textContent).toContain("シンラビ");
+    expect(card1?.textContent).toContain("Q. 質問50");
+    expect(container.textContent).toContain("自分で書いたメモ");
+    const headings = [...container.querySelectorAll("h2")].map((h) => h.textContent);
+    expect(headings).toEqual(["テーマ1", "その他"]);
+  });
 
-    await act(async () => buttonByText("復習済み")?.click());
+  it("種類のチップで絞り込め、?tab で開ける。AI指摘の数は要復習だけ", async () => {
+    await render();
+    expect(chip("AI指摘")?.textContent).toContain("要復習 2");
+    await act(async () => chip("メモ")?.click());
+    expect(container.textContent).toContain("自分で書いたメモ");
+    expect(container.textContent).not.toContain("要件1");
+    expect(container.textContent).not.toContain("質問50");
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render({ initialTab: "chat" });
+    expect(chip("シンラビ")?.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("質問50");
+    expect(container.textContent).not.toContain("自分で書いたメモ");
+  });
+
+  it("理解した指摘は隠れて数が減り、「理解した指摘も表示」で出して要復習に戻せる", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+    await render();
+    expect(container.textContent).not.toContain("要件2");
+    expect(container.textContent).toContain("再提出で達成済み");
+
+    await act(async () => buttonByText("理解した")?.click());
+    expect(container.textContent).not.toContain("要件1");
+    expect(chip("AI指摘")?.textContent).toContain("要復習 1");
+
+    const toggle = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    expect(toggle.parentElement?.textContent).toContain("理解した指摘も表示（2）");
+    await act(async () => toggle.click());
     expect(container.textContent).toContain("要件2");
     expect(container.textContent).toContain("また指摘されました");
-    expect(container.textContent).toContain("要復習に戻す");
-  });
 
-  it("「要復習に戻す」で要復習に移り、「また指摘されました」の印は消える", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("{}", { status: 200 }))
-    );
-    await render();
-    await act(async () => buttonByText("復習済み")?.click());
-    await act(async () => buttonByText("要復習に戻す")?.click());
-    expect(container.textContent).toContain("AIレビューの指摘（3）");
-    await act(async () => buttonByText("要復習（")?.click());
-    expect(container.textContent).toContain("要件2");
+    const back = buttons().filter((b) => b.textContent?.includes("要復習に戻す"));
+    await act(async () => back[back.length - 1].click());
     expect(container.textContent).not.toContain("また指摘されました");
-  });
-
-  it("「理解した」で復習済みに移り、件数が減る", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("{}", { status: 200 }))
-    );
-    await render();
-    await act(async () => buttonByText("理解した")?.click());
-    expect(container.textContent).toContain("AIレビューの指摘（1）");
-    await act(async () => buttonByText("理解した")?.click());
-    expect(container.textContent).toContain("AIレビューの指摘（0）");
-    expect(container.textContent).toContain("要復習の指摘はありません");
-    await act(async () => buttonByText("復習済み")?.click());
-    expect(container.textContent).toContain("要件1");
-  });
-
-  it("書いたメモは「理解した」で復習済みに移っても残る", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("{}", { status: 200 }))
-    );
-    await render();
-    const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-      setter?.call(textarea, "あとで見直す");
-      textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      textarea.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    });
-    await act(async () => buttonByText("理解した")?.click());
-    await act(async () => buttonByText("復習済み")?.click());
-    const values = [...container.querySelectorAll("textarea")].map((t) => t.value);
-    expect(values).toContain("あとで見直す");
+    expect(chip("AI指摘")?.textContent).toContain("要復習 2");
   });
 
   it("保存に失敗したら移さずにエラーを出す", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ error: "失敗" }), { status: 500 }))
+      vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "保存に失敗しました" }) })
     );
     await render();
     await act(async () => buttonByText("理解した")?.click());
-    expect(container.textContent).toContain("AIレビューの指摘（2）");
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe("失敗");
+    expect(container.textContent).toContain("要件1");
+    expect(container.textContent).toContain("保存に失敗しました");
   });
 
-  it("キーワードとテーマで絞り込める。記録のないテーマは選択肢に出ない", async () => {
+  it("一言メモと「シンラビに聞く」は「…」から。メモは書いたときだけ表示する", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+    await render({ canAskChat: false });
+    expect(container.querySelector("textarea")).toBeNull();
+    expect(buttonByText("シンラビに聞く")).toBeUndefined();
+
+    await menuAction("要件1", "メモを書く");
+    const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+    await typeInto(textarea, "for を見直す");
+    await act(async () => buttonByText("完了")?.click());
+    expect(container.querySelector("textarea")).toBeNull();
+    expect(container.textContent).toContain("for を見直す");
+  });
+
+  it("検索とテーマの絞り込みは、記録が10件以上のときだけ出す", async () => {
     await render();
-    const options = [...container.querySelectorAll("option")].map((o) => o.textContent);
-    expect(options).toEqual(["すべてのテーマ", "テーマ1", "テーマ2", "その他"]);
+    expect(container.querySelector('input[type="search"]')).toBeNull();
 
-    const input = container.querySelector('input[type="search"]') as HTMLInputElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(input, "存在しない言葉");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render({
+      items: Array.from({ length: 10 }, (_, index) =>
+        item(index < 5 ? 1 : 2, index < 5 ? 1 : 2, { requirementKey: `k${index}` })
+      ),
     });
-    expect(container.textContent).toContain("条件に合う記録はありません");
-  });
-
-  it("自分のメモタブにテーマ別に並び、その他は最後。指定したタブで開ける", async () => {
-    await render({ initialTab: "memo" });
-    expect(container.textContent).toContain("自分のメモ（2）");
-    const headings = [...container.querySelectorAll("h2")].map((h) => h.textContent);
-    expect(headings).toEqual(["テーマ1", "その他"]);
-  });
-
-  it("自分のメモを消すと一覧と件数から消え、タブを移っても戻らない", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("{}", { status: 200 }))
-    );
-    await render({ initialTab: "memo" });
-    await act(async () => {
-      (container.querySelector('button[aria-label="削除"]') as HTMLElement).click();
-    });
-    expect(container.textContent).not.toContain("自分で書いたメモ");
-    await act(async () => buttonByText("AIレビューの指摘")?.click());
-    await act(async () => buttonByText("自分のメモ")?.click());
-    expect(container.textContent).not.toContain("自分で書いたメモ");
-    expect(container.textContent).toContain("自分のメモ（1）");
-  });
-
-  it("その他で絞り込んだまま最後のその他のメモを消すと、すべてのテーマに戻る", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("{}", { status: 200 }))
-    );
-    await render({ initialTab: "memo" });
-    const select = () => container.querySelector("select") as HTMLSelectElement;
-    await act(async () => {
-      select().value = "other";
-      select().dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(container.textContent).not.toContain("自分で書いたメモ");
-    await act(async () => {
-      (container.querySelector('button[aria-label="削除"]') as HTMLElement).click();
-    });
-    expect(container.textContent).not.toContain("勉強の進め方");
+    const search = container.querySelector('input[type="search"]') as HTMLInputElement;
+    expect(search).not.toBeNull();
+    const select = container.querySelector("select") as HTMLSelectElement;
+    expect([...select.options].map((option) => option.text)).toEqual([
+      "すべてのテーマ",
+      "テーマ1",
+      "テーマ2",
+      "その他",
+    ]);
+    await typeInto(search, "自分で書いた");
     expect(container.textContent).toContain("自分で書いたメモ");
-    expect(select().value).toBe("");
+    expect(container.textContent).not.toContain("要件1");
   });
 
-  it("一覧を開いただけでは中身を取りに行かず、「詳しく見る」で初めて取る。開き直しても取り直さない", async () => {
+  it("自分のメモを「…」から消すと一覧と件数から消える", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+    await render();
+    expect(chip("メモ")?.textContent).toContain("2");
+    await menuAction("自分で書いたメモ", "削除");
+    expect(container.textContent).not.toContain("自分で書いたメモ");
+    expect(chip("メモ")?.textContent).toContain("1");
+  });
+
+  it("「開く」は押したときに初めて取り、いちばん新しい指摘の提出・模範回答・もう一度解くを出す", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: async () => ({
-        contentType: "exercise",
-        body: "課題の本文",
-        flagged: {
-          requirementName: "要件1",
-          status: "unmet",
-          comment: "コメント1",
-          submission: { type: "url", url: "https://example.com/mine" },
-        },
-        referenceAnswer: "模範の答え",
-        referenceAnswerHiddenForRetry: false,
-      }),
+      json: async () => detailJson("課題の本文", "https://example.com/new"),
     });
     vi.stubGlobal("fetch", fetchMock);
-    await render({ items: [item(1, 1, { flaggedReviewId: 7 })] });
+    await render({
+      items: [
+        item(1, 1, { requirementKey: "k0", flaggedReviewId: 3 }),
+        item(1, 1, {
+          requirementKey: "k1",
+          flaggedReviewId: 8,
+          flaggedAt: "2026-02-01T00:00:00Z",
+        }),
+      ],
+    });
     expect(fetchMock).not.toHaveBeenCalled();
-
-    await act(async () => buttonByText("詳しく見る")?.click());
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const openButtons = buttons().filter((b) => b.textContent === "開く");
+    await act(async () => openButtons[0].click());
     expect(fetchMock.mock.calls[0][0]).toBe(
-      "/api/review-list/detail?contentId=1&reviewId=7&key=r1"
+      "/api/review-list/detail?contentId=1&reviewId=8&key=k1"
     );
-    for (let i = 0; i < 20 && !container.textContent?.includes("模範の答え"); i += 1) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    }
+    await waitForText("模範の答え");
     expect(container.textContent).toContain("課題の本文");
-    expect(container.textContent).toContain("https://example.com/mine");
-    expect(container.textContent).toContain("模範の答え");
+    expect(container.textContent).toContain("いちばん新しい指摘が出たときの提出");
+    expect(container.querySelector('a[href="/learn/1/1/1"]')?.textContent).toBeDefined();
+    expect(buttons().some((b) => b.textContent === "もう一度解く")).toBe(false);
+    expect([...container.querySelectorAll("a")].some((a) => a.textContent === "もう一度解く")).toBe(
+      true
+    );
 
     await act(async () => buttonByText("閉じる")?.click());
-    await act(async () => buttonByText("詳しく見る")?.click());
+    await act(async () =>
+      buttons()
+        .filter((b) => b.textContent === "開く")[0]
+        .click()
+    );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -295,104 +380,45 @@ describe("復習リストの画面", () => {
       vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "x" }) })
     );
     await render({ items: [item(1, 1)] });
-    await act(async () => buttonByText("詳しく見る")?.click());
+    await act(async () =>
+      buttons()
+        .filter((b) => b.textContent === "開く")[0]
+        .click()
+    );
     expect(container.textContent).toContain("このコンテンツは今は見られません。");
   });
 
-  it("自分のメモは、記事・演習・スライドだけその場で開ける。動画は開くボタンを出さない", async () => {
-    await render({ initialTab: "memo", contentTypes: { 4: "text" } });
-    expect(buttonByText("記事をここで読む")).toBeDefined();
+  it("指摘のないカードは、記事・演習・スライドだけ「開く」を出す。動画には出さない", async () => {
+    await render({ items: [], savedChatNotes: null });
+    expect(buttons().some((b) => b.textContent === "開く")).toBe(true);
     await act(async () => root.unmount());
     root = createRoot(container);
-    await render({ initialTab: "memo", contentTypes: { 4: "video" } });
-    expect(buttonByText("ここで読む")).toBeUndefined();
-    expect(buttonByText("ここで見る")).toBeUndefined();
+    await render({ items: [], savedChatNotes: null, contentTypes: { 4: "video" } });
+    expect(buttons().some((b) => b.textContent === "開く")).toBe(false);
   });
 
-  const sameExercise = (overrides: Partial<ReviewListItemView>[]) =>
-    overrides.map((override, index) =>
-      item(1, 1, {
-        requirementKey: `k${index}`,
-        requirementName: `要件1-${index}`,
-        comment: `コメント1-${index}`,
-        ...override,
-      })
-    );
-  const countText = (text: string) =>
-    [...container.querySelectorAll("a, button")].filter((el) => el.textContent?.includes(text))
-      .length;
-
-  it("同じ演習の指摘は1枚のカードにまとめ、「詳しく見る」「もう一度解く」は1つだけ出す", async () => {
-    await render({ items: sameExercise([{}, {}, {}]) });
-    expect(container.textContent).toContain("指摘 3件");
-    expect(countText("演習1")).toBe(1);
-    expect(countText("詳しく見る")).toBe(1);
-    expect(countText("もう一度解く")).toBe(1);
-    expect(countText("理解した")).toBe(4);
-    expect(buttonByText("要復習（3）")).toBeDefined();
-  });
-
-  it("「詳しく見る」は、カードでいちばん新しい指摘の提出を開き、提出が分かれていれば見出しで知らせる", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        contentType: "exercise",
-        body: "課題の本文",
-        flagged: {
-          requirementName: "要件",
-          status: "unmet",
-          comment: "c",
-          submission: { type: "url", url: "https://example.com/new" },
-        },
-        referenceAnswer: null,
-        referenceAnswerHiddenForRetry: false,
-      }),
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    await render({
-      items: sameExercise([
-        { flaggedReviewId: 3, flaggedAt: "2026-01-01T00:00:00Z" },
-        { flaggedReviewId: 8, flaggedAt: "2026-02-01T00:00:00Z" },
-      ]),
-    });
-    await act(async () => buttonByText("詳しく見る")?.click());
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      "/api/review-list/detail?contentId=1&reviewId=8&key=k1"
-    );
-    for (let i = 0; i < 20 && !container.textContent?.includes("example.com/new"); i += 1) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    }
-    expect(container.textContent).toContain("いちばん新しい指摘が出たときの提出");
-  });
-
-  it("同じ提出の行を「理解した」にしても、開いた「詳しく見る」は閉じず、取り直さない", async () => {
+  it("同じ提出の指摘を「理解した」にしても、開いた中身は閉じず、取り直さない", async () => {
     const fetchMock = vi.fn(async (url: string) =>
       url.startsWith("/api/review-list/detail")
-        ? {
-            ok: true,
-            status: 200,
-            json: async () => ({
-              contentType: "exercise",
-              body: "課題の本文",
-              flagged: null,
-              referenceAnswer: null,
-              referenceAnswerHiddenForRetry: false,
-            }),
-          }
+        ? { ok: true, status: 200, json: async () => detailJson("課題の本文") }
         : { ok: true, json: async () => ({}) }
     );
     vi.stubGlobal("fetch", fetchMock);
-    await render({ items: sameExercise([{}, {}]) });
-    await act(async () => buttonByText("詳しく見る")?.click());
-    for (let i = 0; i < 20 && !container.textContent?.includes("課題の本文"); i += 1) {
-      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-    }
-    const understood = [...container.querySelectorAll("button")].filter(
-      (b) => b.textContent === "理解した"
+    await render({
+      items: [item(1, 1, { requirementKey: "k0" }), item(1, 1, { requirementKey: "k1" })],
+    });
+    await act(async () =>
+      buttons()
+        .filter((b) => b.textContent === "開く")[0]
+        .click()
     );
-    await act(async () => understood[0]?.click());
-    expect(buttonByText("要復習（1）")).toBeDefined();
+    await waitForText("課題の本文");
+    await act(async () =>
+      buttons()
+        .filter((b) => b.textContent === "理解した")[0]
+        .click()
+    );
+    expect(chip("AI指摘")?.textContent).toContain("要復習 1");
     expect(container.textContent).toContain("課題の本文");
     const detailCalls = fetchMock.mock.calls.filter(([url]) =>
       String(url).startsWith("/api/review-list/detail")
@@ -400,23 +426,46 @@ describe("復習リストの画面", () => {
     expect(detailCalls).toHaveLength(1);
   });
 
-  it("「まとめて理解した」でカードの全件が復習済みに移る。失敗した分は残してエラーを出す", async () => {
+  it("「指摘をまとめて理解した」でカードの要復習が移る。失敗した分は残してエラーを出す", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({}) })
       .mockResolvedValueOnce({ ok: false, json: async () => ({ error: "保存に失敗しました" }) });
     vi.stubGlobal("fetch", fetchMock);
-    await render({ items: sameExercise([{}, {}]) });
-    await act(async () => buttonByText("まとめて理解した")?.click());
+    await render({
+      items: [item(1, 1, { requirementKey: "k0" }), item(1, 1, { requirementKey: "k1" })],
+    });
+    await act(async () => buttonByText("指摘をまとめて理解した")?.click());
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(buttonByText("要復習（1）")).toBeDefined();
-    expect(buttonByText("復習済み（1）")).toBeDefined();
+    expect(chip("AI指摘")?.textContent).toContain("要復習 1");
     expect(container.textContent).toContain("保存に失敗しました");
-    expect(buttonByText("まとめて理解した")).toBeUndefined();
+    expect(buttonByText("指摘をまとめて理解した")).toBeUndefined();
   });
 
-  it("シンラビのタブが無いときに chat を指定されたら、AIレビューの指摘を開く", async () => {
-    await render({ initialTab: "chat" });
-    expect(container.textContent).toContain("要件1");
+  it("シンラビの回答は最初だけ出し、「全文を見る」でやり取りを全部出す", async () => {
+    await render({
+      items: [],
+      savedChatNotes: {
+        notes: [chatNote(1, { followUps: [{ question: "追加の質問", answer: "追加の回答" }] })],
+        loadFailed: false,
+      },
+    });
+    expect(container.textContent).toContain("会話（2往復）");
+    expect(container.textContent).not.toContain("追加の回答");
+    await act(async () => buttonByText("やり取りをすべて見る")?.click());
+    expect(container.textContent).toContain("追加の質問");
+    expect(container.textContent).toContain("追加の回答");
+  });
+
+  it("使い方は押したときだけ開く。空のときは増やし方を出す", async () => {
+    await render({
+      items: [],
+      learnerNotes: { notes: [], targets, loadFailed: false },
+      savedChatNotes: null,
+    });
+    expect(container.querySelector("#review-list-guide")).toBeNull();
+    expect(container.textContent).toContain("復習リストはまだ空です");
+    await act(async () => buttonByText("使い方")?.click());
+    expect(container.querySelector("#review-list-guide")).not.toBeNull();
   });
 });

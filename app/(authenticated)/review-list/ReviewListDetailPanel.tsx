@@ -35,14 +35,14 @@ const DetailBody = dynamic(() => import("./ReviewListDetailBody"), {
 });
 
 /**
- * 「詳しく見る」 for one review-list entry (#624). Fetches only when first opened; the list page
+ * 「開く」 for one review-list card (#624). Fetches only when first opened; the list page
  * itself loads nothing extra.
  */
 export function ReviewListDetailToggle({
   url,
   href,
   forItem = false,
-  label = "詳しく見る",
+  label = "開く",
   submissionTitle,
 }: {
   url: string;

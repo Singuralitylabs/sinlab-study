@@ -1,15 +1,21 @@
 "use client";
 
-import { Check, CheckCheck, MessageCircleQuestion, RotateCcw, Search, Undo2 } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { AiChatPanel } from "@/app/components/ai-chat/AiChatPanel";
+import {
+  deleteLearnerNote,
+  LearnerNoteDialog,
+  type LearnerNoteDialogMode,
+} from "@/app/components/learner-notes/LearnerNoteDialog";
 import {
   putReviewNote,
   ReviewNoteMemoField,
   UnderstoodCheckbox,
 } from "@/app/components/ReviewNoteEditor";
 import type { AiChatKind } from "@/app/constants/ai-chat";
+import { REVIEW_LIST_FILTER_MIN_RECORDS } from "@/app/constants/review-list";
 import { buildReviewItemQuestion } from "@/app/lib/ai-chat-client";
 import {
   type SavedChatNoteRow,
@@ -25,7 +31,6 @@ import {
   learnerNoteViewFromRow,
   sortLearnerNoteViews,
 } from "@/app/lib/learner-notes";
-import { reviewListDetailUrl } from "@/app/lib/review-list-detail";
 import type {
   OrphanMemoView,
   ReviewListItemView,
@@ -34,27 +39,28 @@ import type {
 import type { ContentType } from "@/app/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { LearnerNotesList } from "./LearnerNotesList";
-import { ReviewListDetailCacheProvider, ReviewListDetailToggle } from "./ReviewListDetailPanel";
-import { SavedChatNotesList } from "./SavedChatNotesList";
+import { ReviewListDetailCacheProvider } from "./ReviewListDetailPanel";
+import {
+  type RecordCard,
+  RecordCardView,
+  type RecordKind,
+  RecordTag,
+  type ReviewListActions,
+} from "./ReviewListEntries";
+import { ReviewListGuide } from "./ReviewListGuide";
 
-export type ReviewListTab = "ai" | "memo" | "chat";
-type AiSegment = "open" | "done";
+/** Kept as `?tab=` so links from the chat (「復習リストで見る」) still land on their records. */
+export type ReviewListTab = RecordKind;
+type KindFilter = "all" | RecordKind;
 
-const TAB_DESCRIPTIONS: Record<ReviewListTab, string> = {
-  ai: "演習のAIレビューで足りなかった要件が、提出のたびに自動で入ります。要復習と復習済みは、自分のボタンでだけ移ります。",
-  memo: "自分で書き残したメモです。ここの「メモを追加」か、記事・スライド・演習の画面の「復習リストに追加」から増やせます。",
-  chat: "シンラビの回答のうち、「復習リストに残す」で保存したものです。",
-};
-
-const EMPTY_MESSAGES: Record<AiSegment | "memo" | "chat", { title: string; body: string }> = {
-  open: {
+const EMPTY_MESSAGES: Record<KindFilter, { title: string; body: string }> = {
+  all: {
+    title: "復習リストはまだ空です",
+    body: "演習を提出するとAIの指摘が自動で入ります。記事・演習の「復習リストに追加」や、シンラビの回答の「復習リストに残す」でも増やせます。",
+  },
+  ai: {
     title: "要復習の指摘はありません",
     body: "演習を提出すると、AIレビューで足りなかったところがここに自動で入ります。",
-  },
-  done: {
-    title: "復習済みの指摘はまだありません",
-    body: "要復習の指摘を見直して分かったら、「理解した」を押すとここへ移ります。",
   },
   memo: {
     title: "自分のメモはまだありません",
@@ -66,59 +72,10 @@ const EMPTY_MESSAGES: Record<AiSegment | "memo" | "chat", { title: string; body:
   },
 };
 
-function groupByTheme<T extends { themeId: number; themeName: string }>(
-  items: readonly T[]
-): { themeId: number; themeName: string; items: T[] }[] {
-  const groups: { themeId: number; themeName: string; items: T[] }[] = [];
-  for (const item of items) {
-    const last = groups[groups.length - 1];
-    if (last && last.themeId === item.themeId) {
-      last.items.push(item);
-    } else {
-      groups.push({ themeId: item.themeId, themeName: item.themeName, items: [item] });
-    }
-  }
-  return groups;
-}
-
-/**
- * One card per exercise (#630): items arrive in learning order, so one content's items are
- * adjacent. Several cards with the same 「詳しく見る」 and 「もう一度解く」 were noise.
- */
-function groupByContent(
-  items: readonly ReviewListItemView[]
-): { contentId: number; contentTitle: string; href: string; items: ReviewListItemView[] }[] {
-  const cards: {
-    contentId: number;
-    contentTitle: string;
-    href: string;
-    items: ReviewListItemView[];
-  }[] = [];
-  for (const item of items) {
-    const last = cards[cards.length - 1];
-    if (last && last.contentId === item.contentId) {
-      last.items.push(item);
-    } else {
-      cards.push({
-        contentId: item.contentId,
-        contentTitle: item.contentTitle,
-        href: item.href,
-        items: [item],
-      });
-    }
-  }
-  return cards;
-}
-
-/** The card's 「詳しく見る」 shows the submission of its newest flag. */
-function latestFlagged(items: readonly ReviewListItemView[]): ReviewListItemView {
-  return items.reduce((latest, item) =>
-    item.flaggedAt > latest.flaggedAt ||
-    (item.flaggedAt === latest.flaggedAt && item.flaggedReviewId > latest.flaggedReviewId)
-      ? item
-      : latest
-  );
-}
+const NO_MATCH = {
+  title: "条件に合う記録はありません",
+  body: "キーワードやテーマを変えてみてください。",
+};
 
 /** Theme filter value: "" = all, OTHER_THEME_FILTER = notes in その他, else a theme id. */
 const OTHER_THEME_FILTER = "other";
@@ -141,6 +98,100 @@ function matches(
   return texts.some((text) => text?.toLowerCase().includes(query));
 }
 
+type Ranked = { rank: number; seen: number };
+type ThemeSection = { key: string; themeName: string; cards: RecordCard[] };
+
+const byRank = (a: Ranked, b: Ranked) => a.rank - b.rank || a.seen - b.seen;
+
+/**
+ * One list for all three kinds (#632): theme → content in learning order, a card per content
+ * with everything recorded about it. Theme-wide notes lead their theme, その他 comes last.
+ * Records whose content is not in `targets` keep the order they came in, after the known ones.
+ */
+export function buildRecordSections(
+  flags: readonly ReviewListItemView[],
+  notes: readonly LearnerNoteView[],
+  chats: readonly SavedChatNoteView[],
+  targets: readonly LearnerNoteTarget[]
+): ThemeSection[] {
+  const themeRank = new Map(targets.map((target, index) => [target.themeId, index]));
+  const contentRank = new Map<number, number>();
+  for (const target of targets) {
+    for (const content of target.contents) contentRank.set(content.contentId, contentRank.size);
+  }
+
+  const sections = new Map<string, ThemeSection & Ranked & { cards: (RecordCard & Ranked)[] }>();
+  const cards = new Map<string, RecordCard & Ranked>();
+  let seen = 0;
+  function cardFor(
+    themeId: number | null,
+    themeName: string,
+    contentId: number | null,
+    title: string | null,
+    href: string | null
+  ): RecordCard {
+    const sectionKey = themeId === null ? "other" : `theme:${themeId}`;
+    let section = sections.get(sectionKey);
+    if (!section) {
+      section = {
+        key: sectionKey,
+        themeName,
+        cards: [],
+        rank:
+          themeId === null
+            ? Number.MAX_SAFE_INTEGER
+            : (themeRank.get(themeId) ?? Number.MAX_SAFE_INTEGER - 1),
+        seen: seen++,
+      };
+      sections.set(sectionKey, section);
+    }
+    const cardKey = contentId === null ? `${sectionKey}:whole` : `content:${contentId}`;
+    let card = cards.get(cardKey);
+    if (!card) {
+      card = {
+        key: cardKey,
+        contentId,
+        title,
+        href,
+        flags: [],
+        notes: [],
+        chats: [],
+        rank: contentId === null ? -1 : (contentRank.get(contentId) ?? Number.MAX_SAFE_INTEGER),
+        seen: seen++,
+      };
+      cards.set(cardKey, card);
+      section.cards.push(card);
+    }
+    return card;
+  }
+
+  for (const item of flags) {
+    cardFor(item.themeId, item.themeName, item.contentId, item.contentTitle, item.href).flags.push(
+      item
+    );
+  }
+  for (const note of notes) {
+    cardFor(
+      note.themeId,
+      note.themeName,
+      note.contentId,
+      note.contentId === null ? null : note.contentTitle,
+      note.contentId === null ? null : note.href
+    ).notes.push(note);
+  }
+  for (const note of chats) {
+    cardFor(note.themeId, note.themeName, note.contentId, note.contentTitle, note.href).chats.push(
+      note
+    );
+  }
+
+  return [...sections.values()].sort(byRank).map((section) => ({
+    key: section.key,
+    themeName: section.themeName,
+    cards: [...section.cards].sort(byRank),
+  }));
+}
+
 /** What 「シンラビに聞く」 / 「続けて聞く」 opens on this page (#624). */
 type ChatTarget = {
   /** Same key = same entry: opening it again shows the conversation already there. */
@@ -155,17 +206,6 @@ type ChatTarget = {
 const UNSAVED_CHAT_CONFIRM =
   "今の会話は、まだ復習リストに残していません。別のチャットを開くと消えますが、開きますか？";
 
-/** A note saved from the chat goes next to the notes of the same content (or theme). */
-function insertSavedNote(
-  notes: readonly SavedChatNoteView[],
-  note: SavedChatNoteView
-): SavedChatNoteView[] {
-  const sameContent = notes.findLastIndex((current) => current.contentId === note.contentId);
-  const sameTheme = notes.findLastIndex((current) => current.themeId === note.themeId);
-  const at = sameContent >= 0 ? sameContent + 1 : sameTheme >= 0 ? sameTheme + 1 : notes.length;
-  return [...notes.slice(0, at), note, ...notes.slice(at)];
-}
-
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
@@ -175,38 +215,7 @@ function EmptyState({ title, body }: { title: string; body: string }) {
   );
 }
 
-const NO_MATCH = {
-  title: "条件に合う記録はありません",
-  body: "キーワードやテーマを変えてみてください。",
-};
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={`px-2 py-2 text-center text-sm font-medium border-b-2 -mb-px sm:px-3 ${
-        active
-          ? "border-primary text-primary"
-          : "border-transparent text-muted-foreground hover:text-foreground"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function SegmentButton({
+function KindChip({
   active,
   onClick,
   children,
@@ -220,10 +229,10 @@ function SegmentButton({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`whitespace-nowrap rounded-md px-1 py-1.5 text-xs sm:rounded-full sm:px-3 sm:text-sm ${
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-sm ${
         active
-          ? "bg-primary text-primary-foreground"
-          : "text-muted-foreground hover:text-foreground"
+          ? "border-primary bg-primary/10 text-foreground"
+          : "border-border text-muted-foreground hover:text-foreground"
       }`}
     >
       {children}
@@ -240,35 +249,37 @@ export function ReviewListClient({
   themes = [],
   contentTypes = {},
   stripeEnabled = false,
-  initialTab = "ai",
+  initialTab,
 }: {
   items: ReviewListItemView[];
   orphanMemos: OrphanMemoView[];
   learnerNotes?: { notes: LearnerNoteView[]; targets: LearnerNoteTarget[]; loadFailed: boolean };
-  /** null hides the tab (chat off and nothing saved). */
+  /** null hides saved answers entirely (chat off and nothing saved). */
   savedChatNotes: { notes: SavedChatNoteView[]; loadFailed: boolean } | null;
   /** Chat on for this learner: shows 「シンラビに聞く」 / 「続けて聞く」. */
   canAskChat?: boolean;
   themes?: ReviewListThemeOption[];
-  /** Visible contents' types: what memos and saved answers can open in place (#624). */
+  /** Visible contents' types: what a card can open in place (#624). */
   contentTypes?: Record<number, ContentType>;
   /** For the chat's upgrade link when a trial learner runs out. */
   stripeEnabled?: boolean;
+  /** `?tab=`: opens with that kind picked. Omitted = all kinds. */
   initialTab?: ReviewListTab;
 }) {
-  const [tab, setTab] = useState<ReviewListTab>(
-    initialTab === "chat" && !savedChatNotes ? "ai" : initialTab
+  const [kindFilter, setKindFilter] = useState<KindFilter>(
+    initialTab === undefined || (initialTab === "chat" && !savedChatNotes) ? "all" : initialTab
   );
-  const [segment, setSegment] = useState<AiSegment>("open");
+  const [showReviewed, setShowReviewed] = useState(false);
   const [query, setQuery] = useState("");
   const [themeFilter, setThemeFilter] = useState("");
-  // Owned here (not in the tab bodies): bodies unmount on a tab switch, and a moved or deleted item
-  // must stay moved or deleted when the learner comes back.
   const [openItems, setOpenItems] = useState(items);
   const [chatNotes, setChatNotes] = useState(savedChatNotes?.notes ?? []);
   const [ownNotes, setOwnNotes] = useState(learnerNotes.notes);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [noteDialog, setNoteDialog] = useState<LearnerNoteDialogMode | null>(null);
+  const [deletingNoteId, setDeletingNoteId] = useState<number | null>(null);
+  const [deletingChatId, setDeletingChatId] = useState<number | null>(null);
   // The chat opens here instead of on the content page (#624). The session number remounts the
   // panel so another entry starts its own conversation.
   const [chat, setChat] = useState<(ChatTarget & { session: number }) | null>(null);
@@ -326,8 +337,13 @@ export function ReviewListClient({
   function addSavedNote(row: SavedChatNoteRow) {
     if (!chat) return;
     const view = savedChatNoteViewFromRow(row, chat.meta);
-    setChatNotes((prev) => insertSavedNote(prev, view));
+    setChatNotes((prev) => [...prev, view]);
   }
+
+  const toReview = openItems.filter((item) => !item.reviewed);
+  const reviewedCount = openItems.length - toReview.length;
+  const totalRecords = openItems.length + orphanMemos.length + ownNotes.length + chatNotes.length;
+  const showFilters = totalRecords >= REVIEW_LIST_FILTER_MIN_RECORDS;
 
   // Only themes that hold at least one record, so the filter never offers an empty choice.
   const usedThemeIds = new Set<number>([
@@ -339,58 +355,79 @@ export function ReviewListClient({
   const themeOptions = themes.filter((theme) => usedThemeIds.has(theme.themeId));
   const hasOtherNotes = ownNotes.some((note) => note.themeId === null);
   const filterChoices = themeOptions.length + (hasOtherNotes ? 1 : 0);
-  // A stored choice that is no longer offered (its last record was deleted) would hide everything
-  // behind a select that cannot show it, so fall back to all themes.
+  // A choice that is no longer offered (its last record was deleted, or the filters were hidden
+  // as records went below the threshold) would hide records behind a control that cannot show
+  // it, so fall back to everything.
   const themeFilterOffered =
     themeFilter === OTHER_THEME_FILTER
       ? hasOtherNotes
       : themeOptions.some((theme) => String(theme.themeId) === themeFilter);
-  const activeThemeFilter = filterChoices > 1 && themeFilterOffered ? themeFilter : "";
+  const activeThemeFilter =
+    showFilters && filterChoices > 1 && themeFilterOffered ? themeFilter : "";
+  const normalizedQuery = showFilters ? query.trim().toLowerCase() : "";
 
-  const normalizedQuery = query.trim().toLowerCase();
-  const itemMatches = (item: ReviewListItemView) =>
-    matches(
-      item,
-      [item.contentTitle, item.requirementName, item.comment, item.memo, item.themeName],
-      normalizedQuery,
-      activeThemeFilter
-    );
+  const showKind = (kind: RecordKind) => kindFilter === "all" || kindFilter === kind;
+  const visibleFlags = showKind("ai")
+    ? openItems.filter(
+        (item) =>
+          (showReviewed || !item.reviewed) &&
+          matches(
+            item,
+            [item.contentTitle, item.requirementName, item.comment, item.memo, item.themeName],
+            normalizedQuery,
+            activeThemeFilter
+          )
+      )
+    : [];
+  const visibleOrphans = showKind("ai")
+    ? orphanMemos.filter((orphan) =>
+        matches(
+          orphan,
+          [orphan.contentTitle, orphan.requirementName, orphan.memo, orphan.themeName],
+          normalizedQuery,
+          activeThemeFilter
+        )
+      )
+    : [];
+  const visibleOwnNotes = showKind("memo")
+    ? ownNotes.filter((note) =>
+        matches(
+          note,
+          [note.contentTitle, note.title, note.body, note.themeName],
+          normalizedQuery,
+          activeThemeFilter
+        )
+      )
+    : [];
+  const visibleChatNotes = showKind("chat")
+    ? chatNotes.filter((note) =>
+        matches(
+          note,
+          [
+            note.contentTitle,
+            note.question,
+            note.answer,
+            note.themeName,
+            note.memo,
+            ...note.followUps.flatMap((turn) => [turn.question, turn.answer]),
+          ],
+          normalizedQuery,
+          activeThemeFilter
+        )
+      )
+    : [];
+  const sections = buildRecordSections(
+    visibleFlags,
+    visibleOwnNotes,
+    visibleChatNotes,
+    learnerNotes.targets
+  );
 
-  const toReview = openItems.filter((item) => !item.reviewed);
-  const reviewed = openItems.filter((item) => item.reviewed);
-  const segmentItems = segment === "open" ? toReview : reviewed;
-  const visibleSegmentItems = segmentItems.filter(itemMatches);
-  const visibleOrphans = orphanMemos.filter((orphan) =>
-    matches(
-      orphan,
-      [orphan.contentTitle, orphan.requirementName, orphan.memo, orphan.themeName],
-      normalizedQuery,
-      activeThemeFilter
-    )
-  );
-  const visibleOwnNotes = ownNotes.filter((note) =>
-    matches(
-      note,
-      [note.contentTitle, note.title, note.body, note.themeName],
-      normalizedQuery,
-      activeThemeFilter
-    )
-  );
-  const visibleChatNotes = chatNotes.filter((note) =>
-    matches(
-      note,
-      [
-        note.contentTitle,
-        note.question,
-        note.answer,
-        note.themeName,
-        note.memo,
-        ...note.followUps.flatMap((turn) => [turn.question, turn.answer]),
-      ],
-      normalizedQuery,
-      activeThemeFilter
-    )
-  );
+  // What the empty state is about: nothing of the picked kind at all, or nothing matching.
+  const recordsOfFilter =
+    (showKind("ai") ? (showReviewed ? openItems.length : toReview.length) : 0) +
+    (showKind("memo") ? ownNotes.length : 0) +
+    (showKind("chat") ? chatNotes.length : 0);
 
   function saveOwnNote(row: Parameters<typeof learnerNoteViewFromRow>[0]) {
     const view = learnerNoteViewFromRow(row, learnerNotes.targets);
@@ -417,8 +454,7 @@ export function ReviewListClient({
   }
 
   async function setUnderstood(item: ReviewListItemView, next: boolean) {
-    const key = `${item.contentId}:${item.requirementKey}`;
-    setPending(key);
+    setPending(`${item.contentId}:${item.requirementKey}`);
     setError(null);
     const result = await putReviewNote({
       contentId: item.contentId,
@@ -434,11 +470,11 @@ export function ReviewListClient({
     updateOpenItem(item, { reviewed: next, flaggedAgain: false });
   }
 
-  async function setUnderstoodAll(items: readonly ReviewListItemView[], cardKey: string) {
+  async function setUnderstoodAll(list: readonly ReviewListItemView[], cardKey: string) {
     setPending(cardKey);
     setError(null);
     const results = await Promise.all(
-      items.map((item) =>
+      list.map((item) =>
         putReviewNote({
           contentId: item.contentId,
           requirementKey: item.requirementKey,
@@ -448,329 +484,247 @@ export function ReviewListClient({
     );
     setPending(null);
     // Saved ones move even when another failed: the server already holds them as 復習済み.
-    items.forEach((item, index) => {
+    list.forEach((item, index) => {
       if (results[index].ok) updateOpenItem(item, { reviewed: true, flaggedAgain: false });
     });
     const failed = results.find((result) => !result.ok);
     if (failed && !failed.ok) setError(failed.error);
   }
 
+  async function deleteNote(id: number) {
+    setDeletingNoteId(id);
+    setError(null);
+    const ok = await deleteLearnerNote(id);
+    setDeletingNoteId(null);
+    if (ok) {
+      // Functional update: two quick deletes must both stick.
+      setOwnNotes((prev) => prev.filter((note) => note.id !== id));
+    } else {
+      setError("削除に失敗しました。時間をおいてもう一度試してください。");
+    }
+  }
+
+  async function deleteChat(id: number) {
+    setDeletingChatId(id);
+    setError(null);
+    try {
+      const res = await fetch("/api/ai-chat/saved-notes", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      // 404 means it is already gone (deleted in another tab), which is what the learner wanted.
+      if (res.ok || res.status === 404) {
+        setChatNotes((prev) => prev.filter((note) => note.id !== id));
+      } else {
+        setError("削除に失敗しました。時間をおいてもう一度試してください。");
+      }
+    } catch {
+      setError("削除に失敗しました。時間をおいてもう一度試してください。");
+    } finally {
+      setDeletingChatId(null);
+    }
+  }
+
+  const actions: ReviewListActions = {
+    pending,
+    canAskChat,
+    onUnderstood: (item, next) => void setUnderstood(item, next),
+    onUnderstoodAll: (list, cardKey) => void setUnderstoodAll(list, cardKey),
+    onAsk: askAboutItem,
+    onFlagMemoSaved: (item, memo) => updateOpenItem(item, { memo }),
+    onEditNote: (note) =>
+      setNoteDialog({
+        kind: "edit",
+        id: note.id,
+        label: `「${note.title}」`,
+        title: note.title,
+        body: note.body,
+      }),
+    onDeleteNote: (id) => void deleteNote(id),
+    deletingNoteId,
+    onFollowUp: followUp,
+    onChatMemoSaved: (id, memo) =>
+      setChatNotes((prev) => prev.map((note) => (note.id === id ? { ...note, memo } : note))),
+    onDeleteChat: (id) => void deleteChat(id),
+    deletingChatId,
+  };
+
+  const defaultThemeId =
+    activeThemeFilter === "" || activeThemeFilter === OTHER_THEME_FILTER
+      ? null
+      : Number(activeThemeFilter);
+  const kinds: RecordKind[] = savedChatNotes ? ["ai", "memo", "chat"] : ["ai", "memo"];
+  const kindCounts: Record<RecordKind, string> = {
+    ai: `要復習 ${toReview.length}`,
+    memo: String(ownNotes.length),
+    chat: String(chatNotes.length),
+  };
+
   return (
     <ReviewListDetailCacheProvider>
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          <div className="relative min-w-[12rem] flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="キーワードで探す"
-              aria-label="キーワードで探す"
-              className="pl-9"
-            />
-          </div>
-          {filterChoices > 1 && (
-            <select
-              value={activeThemeFilter}
-              onChange={(event) => setThemeFilter(event.target.value)}
-              aria-label="テーマで絞り込む"
-              className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-            >
-              <option value="">すべてのテーマ</option>
-              {themeOptions.map((theme) => (
-                <option key={theme.themeId} value={theme.themeId}>
-                  {theme.themeName}
-                </option>
-              ))}
-              {hasOtherNotes && (
-                <option value={OTHER_THEME_FILTER}>{LEARNER_NOTE_OTHER_THEME_NAME}</option>
-              )}
-            </select>
-          )}
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <ReviewListGuide />
+          <Button
+            type="button"
+            size="sm"
+            onClick={() =>
+              setNoteDialog({ kind: "pick", targets: learnerNotes.targets, defaultThemeId })
+            }
+          >
+            <Plus className="size-4" />
+            メモを追加
+          </Button>
         </div>
 
-        {/* Equal columns: on a phone the labels wrap instead of pushing a tab off-screen. */}
-        <div
-          role="tablist"
-          className={`grid border-b border-border sm:flex sm:gap-1 ${savedChatNotes ? "grid-cols-3" : "grid-cols-2"}`}
-        >
-          <TabButton active={tab === "ai"} onClick={() => setTab("ai")}>
-            AIレビューの指摘（{toReview.length}）
-          </TabButton>
-          <TabButton active={tab === "memo"} onClick={() => setTab("memo")}>
-            自分のメモ（{ownNotes.length}）
-          </TabButton>
-          {savedChatNotes && (
-            <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
-              シンラビに聞いたこと（{chatNotes.length}）
-            </TabButton>
-          )}
-        </div>
-        <p className="text-sm text-muted-foreground">{TAB_DESCRIPTIONS[tab]}</p>
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="sr-only">記録の種類で絞り込む</legend>
+          <KindChip active={kindFilter === "all"} onClick={() => setKindFilter("all")}>
+            すべて
+          </KindChip>
+          {kinds.map((kind) => (
+            <KindChip key={kind} active={kindFilter === kind} onClick={() => setKindFilter(kind)}>
+              <RecordTag kind={kind} />
+              {kindCounts[kind]}
+            </KindChip>
+          ))}
+        </fieldset>
+
+        {showFilters && (
+          <div className="flex flex-wrap gap-2">
+            <div className="relative min-w-[12rem] flex-1">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="キーワードで探す"
+                aria-label="キーワードで探す"
+                className="pl-9"
+              />
+            </div>
+            {filterChoices > 1 && (
+              <select
+                value={activeThemeFilter}
+                onChange={(event) => setThemeFilter(event.target.value)}
+                aria-label="テーマで絞り込む"
+                className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+              >
+                <option value="">すべてのテーマ</option>
+                {themeOptions.map((theme) => (
+                  <option key={theme.themeId} value={theme.themeId}>
+                    {theme.themeName}
+                  </option>
+                ))}
+                {hasOtherNotes && (
+                  <option value={OTHER_THEME_FILTER}>{LEARNER_NOTE_OTHER_THEME_NAME}</option>
+                )}
+              </select>
+            )}
+          </div>
+        )}
+
+        {reviewedCount > 0 && showKind("ai") && (
+          <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={showReviewed}
+              onChange={(event) => setShowReviewed(event.target.checked)}
+              className="size-4"
+            />
+            理解した指摘も表示（{reviewedCount}）
+          </label>
+        )}
 
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
+        {learnerNotes.loadFailed && showKind("memo") && (
+          <p role="alert" className="text-sm text-destructive">
+            自分のメモの取得に失敗しました。時間をおいて再読み込みしてください。
+          </p>
+        )}
+        {savedChatNotes?.loadFailed && showKind("chat") && (
+          <p role="alert" className="text-sm text-destructive">
+            シンラビに聞いたことの取得に失敗しました。時間をおいて再読み込みしてください。
+          </p>
+        )}
 
-        {tab === "ai" && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-border p-1 sm:inline-flex sm:rounded-full">
-              <SegmentButton active={segment === "open"} onClick={() => setSegment("open")}>
-                要復習（{toReview.length}）
-              </SegmentButton>
-              <SegmentButton active={segment === "done"} onClick={() => setSegment("done")}>
-                復習済み（{reviewed.length}）
-              </SegmentButton>
-            </div>
-
-            {visibleSegmentItems.length === 0 ? (
-              <EmptyState {...(segmentItems.length === 0 ? EMPTY_MESSAGES[segment] : NO_MATCH)} />
-            ) : (
-              <div className="space-y-8">
-                {groupByTheme(visibleSegmentItems).map((group) => (
-                  <section key={group.themeId}>
-                    <h2 className="mb-3 text-lg font-semibold">{group.themeName}</h2>
-                    <ul className="space-y-4">
-                      {groupByContent(group.items).map((card) => {
-                        const cardKey = `card:${card.contentId}`;
-                        const latest = latestFlagged(card.items);
-                        const oneSubmission = card.items.every(
-                          (item) => item.flaggedReviewId === latest.flaggedReviewId
-                        );
-                        const detailUrl = reviewListDetailUrl({
-                          contentId: card.contentId,
-                          reviewId: latest.flaggedReviewId,
-                          requirementKey: latest.requirementKey,
-                        });
-                        return (
-                          <li
-                            key={card.contentId}
-                            className="space-y-3 rounded-lg border border-border p-4"
-                          >
-                            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                              <Link
-                                href={card.href}
-                                className="font-medium text-primary hover:underline"
-                              >
-                                {card.contentTitle}
-                              </Link>
-                              <span className="text-xs text-muted-foreground">
-                                指摘 {card.items.length}件
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              <Button asChild variant="outline" size="sm">
-                                <Link href={card.href}>
-                                  <RotateCcw className="size-4" />
-                                  もう一度解く
-                                </Link>
-                              </Button>
-                              {segment === "open" && card.items.length > 1 && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={pending !== null}
-                                  onClick={() => void setUnderstoodAll(card.items, cardKey)}
-                                >
-                                  <CheckCheck className="size-4" />
-                                  まとめて理解した
-                                </Button>
-                              )}
-                            </div>
-                            {/* Keyed by submission, not URL: marking a row of the same submission
-                                must not close the open panel, but a newer submission must not
-                                keep showing the old one. */}
-                            <ReviewListDetailToggle
-                              key={latest.flaggedReviewId}
-                              url={detailUrl}
-                              href={card.href}
-                              forItem
-                              submissionTitle={
-                                oneSubmission ? undefined : "いちばん新しい指摘が出たときの提出"
-                              }
-                            />
-                            <ul className="divide-y divide-border border-t border-border">
-                              {card.items.map((item) => {
-                                const key = `${item.contentId}:${item.requirementKey}`;
-                                return (
-                                  <li
-                                    key={`${key}:${item.reviewId ?? "r"}`}
-                                    className="space-y-3 pt-3 [&:not(:last-child)]:pb-3"
-                                  >
-                                    <div className="min-w-0">
-                                      <p className="text-sm font-medium">{item.requirementName}</p>
-                                      {(item.achieved || item.flaggedAgain) && (
-                                        <div className="mt-1 flex flex-wrap gap-1.5">
-                                          {item.achieved && (
-                                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
-                                              再提出で達成済み
-                                            </span>
-                                          )}
-                                          {item.flaggedAgain && (
-                                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
-                                              また指摘されました
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
-                                      <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
-                                        {item.comment}
-                                      </p>
-                                    </div>
-                                    <ReviewNoteMemoField
-                                      contentId={item.contentId}
-                                      requirementKey={item.requirementKey}
-                                      initialMemo={item.memo}
-                                      onSaved={(memo) => updateOpenItem(item, { memo })}
-                                    />
-                                    <div className="flex flex-wrap gap-2">
-                                      {segment === "open" ? (
-                                        <Button
-                                          type="button"
-                                          variant="outline"
-                                          size="sm"
-                                          disabled={pending === key || pending === cardKey}
-                                          onClick={() => void setUnderstood(item, true)}
-                                        >
-                                          <Check className="size-4" />
-                                          理解した
-                                        </Button>
-                                      ) : (
-                                        <Button
-                                          type="button"
-                                          variant="ghost"
-                                          size="sm"
-                                          disabled={pending === key}
-                                          onClick={() => void setUnderstood(item, false)}
-                                        >
-                                          <Undo2 className="size-4" />
-                                          要復習に戻す
-                                        </Button>
-                                      )}
-                                      {canAskChat && (
-                                        // Prefilled only: nothing is sent (or counted) until the
-                                        // learner sends it (#614).
-                                        <Button
-                                          type="button"
-                                          variant="ghost"
-                                          size="sm"
-                                          onClick={() => askAboutItem(item)}
-                                        >
-                                          <MessageCircleQuestion className="size-4" />
-                                          シンラビに聞く
-                                        </Button>
-                                      )}
-                                    </div>
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-            )}
-
-            {visibleOrphans.length > 0 && (
-              <section className="border-t border-border pt-4">
-                <h2 className="mb-1 text-base font-medium text-muted-foreground">
-                  メモのみ（以前のレビュー）
-                </h2>
-                <p className="mb-3 text-xs text-muted-foreground">
-                  AIレビューの項目が置き換わったあとでも、書いたメモはここに残ります。
-                </p>
-                <ul className="space-y-3">
-                  {visibleOrphans.map((orphan) => (
-                    <li
-                      key={`${orphan.contentId}:${orphan.requirementKey}`}
-                      className="space-y-3 rounded-lg border border-dashed border-border p-4"
-                    >
-                      <div className="min-w-0">
-                        <p className="mb-1 text-xs text-muted-foreground">{orphan.themeName}</p>
-                        <Link
-                          href={orphan.href}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          {orphan.contentTitle}
-                        </Link>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {orphan.requirementName}
-                        </p>
-                      </div>
-                      <ReviewNoteMemoField
-                        contentId={orphan.contentId}
-                        requirementKey={orphan.requirementKey}
-                        initialMemo={orphan.memo}
-                      />
-                      <UnderstoodCheckbox
-                        contentId={orphan.contentId}
-                        requirementKey={orphan.requirementKey}
-                        initialUnderstood={orphan.understoodAt != null}
-                      />
-                    </li>
+        {sections.length === 0 ? (
+          <EmptyState {...(recordsOfFilter === 0 ? EMPTY_MESSAGES[kindFilter] : NO_MATCH)} />
+        ) : (
+          <div className="space-y-8">
+            {sections.map((section) => (
+              <section key={section.key}>
+                <h2 className="mb-3 text-lg font-semibold">{section.themeName}</h2>
+                <ul className="space-y-4">
+                  {section.cards.map((card) => (
+                    <RecordCardView
+                      key={card.key}
+                      card={card}
+                      contentType={
+                        card.contentId === null ? undefined : contentTypes[card.contentId]
+                      }
+                      actions={actions}
+                    />
                   ))}
                 </ul>
               </section>
-            )}
+            ))}
           </div>
         )}
 
-        {tab === "memo" &&
-          (learnerNotes.loadFailed ? (
-            <p className="py-8 text-center text-sm text-destructive">
-              自分のメモの取得に失敗しました。時間をおいて再読み込みしてください。
+        {visibleOrphans.length > 0 && (
+          <section className="border-t border-border pt-4">
+            <h2 className="mb-1 text-base font-medium text-muted-foreground">
+              メモのみ（以前のレビュー）
+            </h2>
+            <p className="mb-3 text-xs text-muted-foreground">
+              AIレビューの項目が置き換わったあとでも、書いたメモはここに残ります。
             </p>
-          ) : (
-            <LearnerNotesList
-              notes={visibleOwnNotes}
-              targets={learnerNotes.targets}
-              defaultThemeId={
-                activeThemeFilter === "" || activeThemeFilter === OTHER_THEME_FILTER
-                  ? null
-                  : Number(activeThemeFilter)
-              }
-              emptyState={
-                <EmptyState {...(ownNotes.length === 0 ? EMPTY_MESSAGES.memo : NO_MATCH)} />
-              }
-              onSaved={saveOwnNote}
-              // Functional update: two quick deletes must both stick.
-              onDeleted={(id) => setOwnNotes((prev) => prev.filter((note) => note.id !== id))}
-              contentTypes={contentTypes}
-            />
-          ))}
+            <ul className="space-y-3">
+              {visibleOrphans.map((orphan) => (
+                <li
+                  key={`${orphan.contentId}:${orphan.requirementKey}`}
+                  className="space-y-3 rounded-lg border border-dashed border-border p-4"
+                >
+                  <div className="min-w-0">
+                    <p className="mb-1 text-xs text-muted-foreground">{orphan.themeName}</p>
+                    <Link href={orphan.href} className="font-medium text-primary hover:underline">
+                      {orphan.contentTitle}
+                    </Link>
+                    <p className="mt-1 text-sm text-muted-foreground">{orphan.requirementName}</p>
+                  </div>
+                  <ReviewNoteMemoField
+                    contentId={orphan.contentId}
+                    requirementKey={orphan.requirementKey}
+                    initialMemo={orphan.memo}
+                  />
+                  <UnderstoodCheckbox
+                    contentId={orphan.contentId}
+                    requirementKey={orphan.requirementKey}
+                    initialUnderstood={orphan.understoodAt != null}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
-        {tab === "chat" &&
-          savedChatNotes &&
-          (!savedChatNotes.loadFailed && chatNotes.length === 0 ? (
-            <EmptyState {...EMPTY_MESSAGES.chat} />
-          ) : !savedChatNotes.loadFailed && visibleChatNotes.length === 0 ? (
-            <EmptyState {...NO_MATCH} />
-          ) : (
-            <SavedChatNotesList
-              notes={visibleChatNotes}
-              loadFailed={savedChatNotes.loadFailed}
-              // Functional update: two quick deletes must both stick.
-              onDeleted={(id) => setChatNotes((prev) => prev.filter((note) => note.id !== id))}
-              onMemoSaved={(id, memo) =>
-                setChatNotes((prev) =>
-                  prev.map((note) => (note.id === id ? { ...note, memo } : note))
-                )
-              }
-              canAskChat={canAskChat}
-              contentTypes={contentTypes}
-              onFollowUp={followUp}
-            />
-          ))}
+        <LearnerNoteDialog
+          open={noteDialog !== null}
+          onOpenChange={(open) => {
+            if (!open) setNoteDialog(null);
+          }}
+          mode={noteDialog ?? { kind: "pick", targets: learnerNotes.targets, defaultThemeId }}
+          onSaved={saveOwnNote}
+        />
         {chat && (
           <AiChatPanel
             key={chat.session}
@@ -786,10 +740,10 @@ export function ReviewListClient({
               onOpenChange: setChatOpen,
               onSaved: addSavedNote,
               onUnsavedChange: onChatUnsavedChange,
-              // Closed too: on a phone the sheet would hide the tab it just switched to. The
+              // Closed too: on a phone the sheet would hide the records it just pointed at. The
               // conversation stays and comes back with the same item's button.
               onShowSaved: () => {
-                setTab("chat");
+                setKindFilter("chat");
                 setChatOpen(false);
               },
             }}
