@@ -1628,7 +1628,10 @@ export type Database = {
         Args: { p_content_id: number; p_questions: Json };
         Returns: undefined;
       };
-      review_list_manual_status_since: { Args: never; Returns: string };
+      review_list_manual_status_since: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
+      };
     };
     Enums: {
       [_ in never]: never;
