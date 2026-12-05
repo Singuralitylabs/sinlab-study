@@ -1,5 +1,6 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
+import { contentTitleWithType } from "@/app/constants/content";
 import { buildReviewItemQuestion } from "@/app/lib/ai-chat-client";
 import {
   buildSavedChatNoteViews,
@@ -249,7 +250,9 @@ export const fetchReviewListContentOrder = cache(
       rank += 1;
       metas.set(content.id, {
         contentId: content.id,
-        title: content.title,
+        // A phase's video and slide usually share one title: without the type the list shows two
+        // items nobody can tell apart.
+        title: contentTitleWithType(content.title, raw.content_type),
         contentType: raw.content_type,
         themeId,
         themeName,
