@@ -28,13 +28,15 @@ const item = (
   overcome: false,
   scoreKind: "rubric",
   flaggedAt: "2026-01-01T00:00:00Z",
+  history: [],
   contentTitle: `演習${contentId}`,
   themeId,
   themeName: `テーマ${themeId}`,
   href: `/learn/${themeId}/1/${contentId}`,
   memo: null,
-  understoodAt: null,
-  understood: false,
+  reviewed: false,
+  achieved: false,
+  flaggedAgain: false,
   ...overrides,
 });
 
@@ -61,8 +63,11 @@ describe("復習リストの画面", () => {
     await act(async () => {
       root.render(
         <ReviewListClient
-          unovercome={[item(1, 1), item(2, 2, { understood: true, understoodAt: "2026-01-02Z" })]}
-          overcome={[item(3, 1, { overcome: true })]}
+          items={[
+            item(1, 1),
+            item(2, 2, { reviewed: true, flaggedAgain: true }),
+            item(3, 1, { overcome: true, achieved: true }),
+          ]}
           orphanMemos={[]}
           learnerNotes={{
             notes: [
@@ -112,18 +117,33 @@ describe("復習リストの画面", () => {
     });
   };
 
-  it("要復習・復習済み・克服済みを切り替え、件数は要復習だけを数える", async () => {
+  it("要復習・復習済みの2つを切り替え、件数は要復習だけを数える。達成済みも要復習に残り印が付く", async () => {
     await render();
-    expect(container.textContent).toContain("AIレビューの指摘（1）");
+    expect(buttonByText("克服済み")).toBeUndefined();
+    expect(container.textContent).toContain("AIレビューの指摘（2）");
     expect(container.textContent).toContain("要件1");
+    expect(container.textContent).toContain("要件3");
+    expect(container.textContent).toContain("再提出で達成済み");
     expect(container.textContent).not.toContain("要件2");
 
     await act(async () => buttonByText("復習済み")?.click());
     expect(container.textContent).toContain("要件2");
+    expect(container.textContent).toContain("また指摘されました");
     expect(container.textContent).toContain("要復習に戻す");
+  });
 
-    await act(async () => buttonByText("克服済み")?.click());
-    expect(container.textContent).toContain("要件3");
+  it("「要復習に戻す」で要復習に移り、「また指摘されました」の印は消える", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 200 }))
+    );
+    await render();
+    await act(async () => buttonByText("復習済み")?.click());
+    await act(async () => buttonByText("要復習に戻す")?.click());
+    expect(container.textContent).toContain("AIレビューの指摘（3）");
+    await act(async () => buttonByText("要復習（")?.click());
+    expect(container.textContent).toContain("要件2");
+    expect(container.textContent).not.toContain("また指摘されました");
   });
 
   it("「理解した」で復習済みに移り、件数が減る", async () => {
@@ -132,6 +152,8 @@ describe("復習リストの画面", () => {
       vi.fn(async () => new Response("{}", { status: 200 }))
     );
     await render();
+    await act(async () => buttonByText("理解した")?.click());
+    expect(container.textContent).toContain("AIレビューの指摘（1）");
     await act(async () => buttonByText("理解した")?.click());
     expect(container.textContent).toContain("AIレビューの指摘（0）");
     expect(container.textContent).toContain("要復習の指摘はありません");
@@ -167,7 +189,7 @@ describe("復習リストの画面", () => {
     );
     await render();
     await act(async () => buttonByText("理解した")?.click());
-    expect(container.textContent).toContain("AIレビューの指摘（1）");
+    expect(container.textContent).toContain("AIレビューの指摘（2）");
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("失敗");
   });
 

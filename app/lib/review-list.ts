@@ -12,6 +12,9 @@ export type ReviewListSourceReview = {
   reviewedAt: string;
 };
 
+/** One step of a review-list item: flagged (achieved false) or newly achieved (true). */
+export type ReviewItemEvent = { at: string; achieved: boolean };
+
 export type DerivedReviewItem = {
   contentId: number;
   requirementKey: string;
@@ -26,10 +29,16 @@ export type DerivedReviewItem = {
   overcome: boolean;
   scoreKind: "rubric" | "estimated";
   /**
-   * reviewedAt of the review that last set this item partial / unmet. A 「理解した」 older than this
-   * no longer counts: the learner was flagged again after saying they understood.
+   * reviewedAt of the review that last set this item partial / unmet. Newer than the learner's
+   * 「理解した」 means it was flagged again: shown as a label only, the item stays where it is (#623).
    */
   flaggedAt: string;
+  /**
+   * Every flag and every switch to achieved, oldest first. The release-time rule
+   * (resolveReviewItemState) replays it up to review_list_manual_status_since(); flaggedAt alone
+   * cannot say what the item looked like then once it is flagged again after release.
+   */
+  history: ReviewItemEvent[];
 };
 
 type ItemIdentity = string;
@@ -96,6 +105,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           : estimatedIdentity(review.contentId, requirement.key);
 
       if (requirement.status === "partial" || requirement.status === "unmet") {
+        const previous = items.get(identity);
         items.set(identity, {
           contentId: review.contentId,
           requirementKey: requirement.key,
@@ -106,6 +116,7 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           overcome: false,
           scoreKind,
           flaggedAt: review.reviewedAt,
+          history: [...(previous?.history ?? []), { at: review.reviewedAt, achieved: false }],
         });
         continue;
       }
@@ -114,7 +125,13 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
         // Newer estimated or rubric can mark the same (contentId, key) met.
         for (const [id, item] of items) {
           if (item.contentId === review.contentId && item.requirementKey === requirement.key) {
-            items.set(id, { ...item, overcome: true });
+            items.set(id, {
+              ...item,
+              overcome: true,
+              history: item.overcome
+                ? item.history
+                : [...item.history, { at: review.reviewedAt, achieved: true }],
+            });
           }
         }
       }
@@ -129,7 +146,11 @@ function deriveReviewListItemsFromUsable(usable: readonly UsableReview[]): Deriv
           !item.overcome &&
           !keysInReview.has(item.requirementKey)
         ) {
-          items.set(id, { ...item, overcome: true });
+          items.set(id, {
+            ...item,
+            overcome: true,
+            history: [...item.history, { at: review.reviewedAt, achieved: true }],
+          });
         }
       }
     } else {
@@ -176,7 +197,7 @@ export function deriveReviewListItems(
   return deriveReviewListItemsFromUsable(toUsableReviews(reviews));
 }
 
-/** Count of items still open (not overcome by a later met / disappeared key). */
+/** Count of items not achieved by a later met / disappeared key (not the 要復習 count). */
 export function countUnovercomeReviewItems(items: readonly DerivedReviewItem[]): number {
   return items.reduce((sum, item) => sum + (item.overcome ? 0 : 1), 0);
 }
@@ -186,50 +207,101 @@ export function reviewNoteKey(contentId: number, requirementKey: string): string
   return `${contentId}:${requirementKey}`;
 }
 
-/** review_notes rows with a requirement key and understood_at, keyed by reviewNoteKey(). */
-export function buildUnderstoodAtByKey(
+/** The learner's own choice for one item, from review_notes. */
+export type ReviewNoteState = { understoodAt: string | null; reopenedAt: string | null };
+
+/** review_notes rows with a requirement key and a choice, keyed by reviewNoteKey(). */
+export function buildReviewNoteStateByKey(
   notes: readonly {
     content_id: number;
     requirement_key: string | null;
     understood_at: string | null;
+    reopened_at?: string | null;
   }[]
-): Map<string, string> {
-  const map = new Map<string, string>();
+): Map<string, ReviewNoteState> {
+  const map = new Map<string, ReviewNoteState>();
   for (const note of notes) {
-    if (note.requirement_key === null || note.understood_at === null) continue;
-    map.set(reviewNoteKey(note.content_id, note.requirement_key), note.understood_at);
+    if (note.requirement_key === null) continue;
+    const reopenedAt = note.reopened_at ?? null;
+    if (note.understood_at === null && reopenedAt === null) continue;
+    map.set(reviewNoteKey(note.content_id, note.requirement_key), {
+      understoodAt: note.understood_at,
+      reopenedAt,
+    });
   }
   return map;
 }
 
+function isBefore(a: string, b: string): boolean {
+  const left = Date.parse(a);
+  const right = Date.parse(b);
+  return !Number.isNaN(left) && !Number.isNaN(right) && left < right;
+}
+
+export type ReviewItemState = {
+  /** 復習済み. Only the learner's buttons move it (#623); the one exception is the release rule. */
+  reviewed: boolean;
+  /** When it became 復習済み (the 「理解した」 time, or when it was achieved before the release). */
+  reviewedAt: string | null;
+  /** Label 「再提出で達成済み」: a later submission met it. Never moves the item. */
+  achieved: boolean;
+  /** Label 「また指摘されました」: flagged again after it became 復習済み. Never moves the item. */
+  flaggedAgain: boolean;
+};
+
 /**
- * 「理解した」 is effective only if it is not older than the latest flag. Timestamps are compared
- * as instants: review_json times and timestamptz strings use different offset formats.
+ * 要復習 / 復習済み from the learner's choice only. Reviews change labels, not the list (#623).
+ * Before review_list_manual_status_since() an achieved item moved to 克服済み by itself, so such an
+ * item counts as 復習済み until the learner moves it back; otherwise release day would turn every
+ * old 克服済み item into 要復習. Timestamps are compared as instants: review_json times and
+ * timestamptz strings use different offset formats.
  */
-export function isReviewItemUnderstood(
-  item: Pick<DerivedReviewItem, "flaggedAt">,
-  understoodAt: string | null | undefined
-): boolean {
-  if (!understoodAt) return false;
-  const understood = Date.parse(understoodAt);
-  const flagged = Date.parse(item.flaggedAt);
-  if (Number.isNaN(understood)) return false;
-  if (Number.isNaN(flagged)) return true;
-  return understood >= flagged;
+export function resolveReviewItemState(
+  item: Pick<DerivedReviewItem, "overcome" | "flaggedAt" | "history">,
+  note: ReviewNoteState | undefined,
+  manualStatusSince: string
+): ReviewItemState {
+  // Replay only what had happened by the release: later flags must not change that snapshot.
+  const beforeRelease = item.history.filter((event) => isBefore(event.at, manualStatusSince));
+  const lastBeforeRelease = beforeRelease.at(-1);
+  const lastFlagBeforeRelease = beforeRelease.findLast((event) => !event.achieved);
+  // 克服済み at release; the event marks when that achieved stretch began.
+  const overcomeAtRelease = lastBeforeRelease?.achieved === true ? lastBeforeRelease : undefined;
+  // Before release a later flag cancelled 「理解した」, so such a note was already 要復習 then.
+  const understoodStaleAtRelease =
+    note?.understoodAt != null &&
+    lastFlagBeforeRelease !== undefined &&
+    isBefore(note.understoodAt, lastFlagBeforeRelease.at);
+
+  let reviewedAt: string | null = null;
+  if (note?.understoodAt && !understoodStaleAtRelease) {
+    reviewedAt = note.understoodAt;
+  } else if (!note?.reopenedAt && overcomeAtRelease) {
+    reviewedAt = overcomeAtRelease.at;
+  }
+  const reviewed = reviewedAt !== null;
+  return {
+    reviewed,
+    reviewedAt,
+    achieved: item.overcome,
+    flaggedAgain:
+      reviewed && !item.overcome && reviewedAt !== null && isBefore(reviewedAt, item.flaggedAt),
+  };
 }
 
 /**
- * Items still to review: not overcome and not (effectively) understood. The single count used by
- * the list tab, the home line and the weekly digest so the three never disagree.
+ * Items still to review (要復習). The single count used by the list tab, the home line and the
+ * weekly digest so the three never disagree. An achieved item still counts until the learner
+ * marks it understood: the count follows the learner's own list, not their progress.
  */
 export function countToReviewItems(
   items: readonly DerivedReviewItem[],
-  understoodAtByKey: ReadonlyMap<string, string>
+  stateByKey: ReadonlyMap<string, ReviewNoteState>,
+  manualStatusSince: string
 ): number {
   return items.reduce((sum, item) => {
-    if (item.overcome) return sum;
-    const understoodAt = understoodAtByKey.get(reviewNoteKey(item.contentId, item.requirementKey));
-    return sum + (isReviewItemUnderstood(item, understoodAt) ? 0 : 1);
+    const note = stateByKey.get(reviewNoteKey(item.contentId, item.requirementKey));
+    return sum + (resolveReviewItemState(item, note, manualStatusSince).reviewed ? 0 : 1);
   }, 0);
 }
 
@@ -251,11 +323,13 @@ export function filterReviewItemsToVisibleContents<T extends { contentId: number
 export function countVisibleToReview(
   reviews: readonly ReviewListSourceReview[],
   visibleContentIds: ReadonlySet<number>,
-  understoodAtByKey: ReadonlyMap<string, string>
+  stateByKey: ReadonlyMap<string, ReviewNoteState>,
+  manualStatusSince: string
 ): number {
   return countToReviewItems(
     filterReviewItemsToVisibleContents(deriveReviewListItems(reviews), visibleContentIds),
-    understoodAtByKey
+    stateByKey,
+    manualStatusSince
   );
 }
 

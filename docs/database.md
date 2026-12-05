@@ -295,7 +295,9 @@ Stripe Webhookイベントの処理権（claim）記録。`event.id`（`evt_...`
 - `user_id`（`users.id`、`ON DELETE CASCADE`）、`content_id`（`learning_contents.id`、`ON DELETE CASCADE`）
 - `requirement_key`（TEXT NULL）: 要件キー。NULL はコンテンツ単位の自由記述メモ（旧「学習メモ」）。**#607 PR 2 で `learner_notes` へ複写し、アプリは読み書きしない**（行は残す）
 - `memo`（TEXT NULL、最大 500 文字。CHECK。超過はアプリが 400）
-- `understood_at`（TIMESTAMPTZ NULL）: 「理解した」チェック時刻。克服済み判定には使わない
+- `understood_at`（TIMESTAMPTZ NULL）: 「理解した」を押した時刻（「要復習に戻す」で NULL）
+- `reopened_at`（TIMESTAMPTZ NULL。#623）: 「要復習に戻す」を押した時刻（「理解した」で NULL）。`understood_at` が NULL のとき、「まだ押していない」と「要復習に戻した」を見分けるために持つ
+- 関数 `review_list_manual_status_since()`（#623）: `20261204090000_review_list_learner_status.sql` を当てた時刻を返す（関数の本体に固定。`authenticated` と `service_role` が EXECUTE）。これより前に再提出で達成した項目は、どちらのボタンも押していなければ復習済みとみなす（[機能設計書](./specification.md)15.1節）。データは書き換えない
 - 一意性: `UNIQUE INDEX (user_id, content_id, COALESCE(requirement_key, ''))`（NULL キーは 1 コンテンツ 1 行）
 - RLS は 6.19 節
 

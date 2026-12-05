@@ -1158,6 +1158,7 @@ export type Database = {
           created_at: string;
           id: number;
           memo: string | null;
+          reopened_at: string | null;
           requirement_key: string | null;
           understood_at: string | null;
           updated_at: string;
@@ -1169,6 +1170,7 @@ export type Database = {
           created_at?: string;
           id?: number;
           memo?: string | null;
+          reopened_at?: string | null;
           requirement_key?: string | null;
           understood_at?: string | null;
           updated_at?: string;
@@ -1179,6 +1181,7 @@ export type Database = {
           created_at?: string;
           id?: number;
           memo?: string | null;
+          reopened_at?: string | null;
           requirement_key?: string | null;
           understood_at?: string | null;
           updated_at?: string;
@@ -1624,6 +1627,10 @@ export type Database = {
       replace_quiz_questions: {
         Args: { p_content_id: number; p_questions: Json };
         Returns: undefined;
+      };
+      review_list_manual_status_since: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
       };
     };
     Enums: {
