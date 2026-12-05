@@ -331,6 +331,10 @@ describe("復習リストの画面", () => {
     expect(dialogText()).toContain("コメント1");
     // The list is behind the overlay: the dialog must say it.
     expect(recordDialog()?.querySelector('[role="alert"]')?.textContent).toBe("保存に失敗しました");
+    // Another card does not inherit the failure.
+    await closeRecordCard();
+    await openRecordCard("演習3");
+    expect(recordDialog()?.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("一言メモと「シンラビに聞く」は「…」から。メモは書いたときだけ表示する", async () => {

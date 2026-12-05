@@ -689,7 +689,11 @@ export function ReviewListClient({
                     <RecordCardTile
                       key={card.key}
                       card={card}
-                      onOpen={() => setOpenCardKey(card.key)}
+                      onOpen={() => {
+                        // An earlier card's failure must not read as this card's.
+                        setError(null);
+                        setOpenCardKey(card.key);
+                      }}
                     />
                   ))}
                 </ul>
