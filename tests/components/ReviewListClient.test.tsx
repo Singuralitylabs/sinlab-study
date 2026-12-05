@@ -366,6 +366,40 @@ describe("復習リストの画面", () => {
     expect(container.textContent).toContain("いちばん新しい指摘が出たときの提出");
   });
 
+  it("同じ提出の行を「理解した」にしても、開いた「詳しく見る」は閉じず、取り直さない", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      url.startsWith("/api/review-list/detail")
+        ? {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              contentType: "exercise",
+              body: "課題の本文",
+              flagged: null,
+              referenceAnswer: null,
+              referenceAnswerHiddenForRetry: false,
+            }),
+          }
+        : { ok: true, json: async () => ({}) }
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await render({ items: sameExercise([{}, {}]) });
+    await act(async () => buttonByText("詳しく見る")?.click());
+    for (let i = 0; i < 20 && !container.textContent?.includes("課題の本文"); i += 1) {
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    }
+    const understood = [...container.querySelectorAll("button")].filter(
+      (b) => b.textContent === "理解した"
+    );
+    await act(async () => understood[0]?.click());
+    expect(buttonByText("要復習（1）")).toBeDefined();
+    expect(container.textContent).toContain("課題の本文");
+    const detailCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).startsWith("/api/review-list/detail")
+    );
+    expect(detailCalls).toHaveLength(1);
+  });
+
   it("「まとめて理解した」でカードの全件が復習済みに移る。失敗した分は残してエラーを出す", async () => {
     const fetchMock = vi
       .fn()

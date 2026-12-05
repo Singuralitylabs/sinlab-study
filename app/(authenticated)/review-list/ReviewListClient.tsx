@@ -584,10 +584,11 @@ export function ReviewListClient({
                                 </Button>
                               )}
                             </div>
-                            {/* Keyed by URL: when the newest flag leaves the card, the open panel
-                                must not keep showing the submission it no longer stands for. */}
+                            {/* Keyed by submission, not URL: marking a row of the same submission
+                                must not close the open panel, but a newer submission must not
+                                keep showing the old one. */}
                             <ReviewListDetailToggle
-                              key={detailUrl}
+                              key={latest.flaggedReviewId}
                               url={detailUrl}
                               href={card.href}
                               forItem
