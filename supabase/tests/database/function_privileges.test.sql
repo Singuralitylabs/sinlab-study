@@ -1,6 +1,6 @@
 -- Asserts EXECUTE privileges of public functions against the real ACLs that
 -- supabase/migrations/ produce. Expected values mirror docs/database.md
--- (3.7, 3.8, 3.18, 5.2, 6.2, 6.15, 6.17, 6.18, 6.23). Run with `supabase test db`.
+-- (3.7, 3.8, 3.18, 5.2, 6.2, 6.15, 6.17, 6.18, 6.24). Run with `supabase test db`.
 --
 -- service_role is asserted only where the docs name it. Functions documented as
 -- "internal" keep Supabase's default grant to service_role, which is not part of the contract.

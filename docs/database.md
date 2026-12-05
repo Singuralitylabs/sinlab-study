@@ -374,9 +374,9 @@ RLS は有効化しポリシーは作らない（`push_subscriptions` と同じ�
 - `is_published`（既定 false）、`created_by`（`users.id`、`ON DELETE SET NULL`）、`created_at` / `updated_at`（トリガー）
 - 削除は物理削除（参照する行が無い）
 
-### 3.31 ops_alert_throttles（運用アラートの重複抑止）
+### 3.32 ops_alert_throttles（運用アラートの重複抑止）
 
-AIレビュー・シンラビ相談の失敗を Slack に知らせる通知（[機能設計書](./specification.md)9.5.3節）の重複抑止。`alert_key`（PK）、`last_notified_at`（最後に通知した日時）、`suppressed_count`（その後、間隔内のため送らなかった件数）。読み書きは `claim_ops_alert(p_alert_key, p_interval_seconds)` だけで行う。行がない、または最後の通知から間隔を過ぎていれば `notify = true` と抑えていた件数を返して数え直し、間隔内なら件数を1足して `notify = false` を返す。行ロックで並行する失敗のうち1つだけが送る。日次まとめは固定の `alert_key`（`ai_failure_daily_summary`）と12時間の間隔で二重送信を防ぐ。行は消さない（キーは機能×分類×キー種別と日次まとめの分だけで、数十行で止まる）。定義は `20261204090000_add_ops_alert_throttles.sql`。
+AIレビュー・シンラビ相談の失敗を Slack に知らせる通知（[機能設計書](./specification.md)9.5.3節）の重複抑止。`alert_key`（PK）、`last_notified_at`（最後に通知した日時）、`suppressed_count`（その後、間隔内のため送らなかった件数）。読み書きは `claim_ops_alert(p_alert_key, p_interval_seconds)` だけで行う。行がない、または最後の通知から間隔を過ぎていれば `notify = true` と抑えていた件数を返して数え直し、間隔内なら件数を1足して `notify = false` を返す。行ロックで並行する失敗のうち1つだけが送る。日次まとめは固定の `alert_key`（`ai_failure_daily_summary`）と12時間の間隔で二重送信を防ぐ。行は消さない（キーは機能×分類×キー種別と日次まとめの分だけで、数十行で止まる）。定義は `20261205100000_add_ops_alert_throttles.sql`。
 
 ---
 
@@ -549,7 +549,7 @@ RLSは有効化しているが、ポリシーは一切定義していない（se
 
 いずれもRLSは有効化しているが、ポリシーは一切定義していない（service_role専用。`stripe_events` と同じ）。受講生・管理画面からは参照せず、`authenticated` ロールでは SELECT を含め一切のアクセスができない。`cron_locks` は Cron ルートからのみ読み書きする。
 
-### 6.23 ops_alert_throttles
+### 6.24 ops_alert_throttles
 
 RLS は有効化し、ポリシーは定義しない（service_role 専用）。`anon` / `authenticated` からはテーブルの全権限を REVOKE し、`claim_ops_alert()` の EXECUTE も service_role だけに付ける。
 

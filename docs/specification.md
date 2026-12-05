@@ -1315,7 +1315,7 @@ INSERT 成功後はお試しユーザーとしてホームへ遷移する。承�
 | `bad_request` | その他の 400 | する |
 | `overloaded` / `timeout` / `invalid_response` / `unknown` | 5xx・タイムアウト・応答の検証失敗・ネットワーク等 | しない（日次まとめで件数を見る） |
 
-- **重複抑止**: 「機能 × 分類 × キー種別」ごとに `claim_ops_alert()`（[データベース設計書](./database.md)3.31）で1時間（`AI_FAILURE_ALERT_INTERVAL_SECONDS`）に1回だけ送り、間隔内の失敗は数えて次の通知に載せる。サーバーレスのためメモリでは抑えない。確認そのものに失敗したら、件数不明のまま送る（AI機能の停止に気づけないより、重複のほうがよい）
+- **重複抑止**: 「機能 × 分類 × キー種別」ごとに `claim_ops_alert()`（[データベース設計書](./database.md)3.32）で1時間（`AI_FAILURE_ALERT_INTERVAL_SECONDS`）に1回だけ送り、間隔内の失敗は数えて次の通知に載せる。サーバーレスのためメモリでは抑えない。確認そのものに失敗したら、件数不明のまま送る（AI機能の停止に気づけないより、重複のほうがよい）
 - **日次まとめ**: `GET /api/cron/ai-failure-summary`（Vercel Cron。毎日 UTC 23 時台 = JST 8 時台。`CRON_SECRET` 必須）が、前日（JST）0:00〜当日 0:00 に `updated_at` がある `ai_reviews` / `ai_chat_usage` の `status = 'failed'` 行を数える（管理者の再レビュー許可で `failed` に戻した AIレビューの行は、Gemini の失敗ではないので除く）。同じ提出の再試行は failed 行を使い回すため、1行は最後に失敗した日に1件として数える。二重起動は同じ `claim_ops_alert()`（12時間の間隔）で1通に抑える。定期メールの送信スイッチ（`email_settings.sending_enabled`）とは独立
 - 通知の成否は受講生への応答に影響しない（`notifyAiFailure()` は例外を投げない）
 - 採点基準の下書き（管理画面）は管理者が画面でエラーを見るため対象外
