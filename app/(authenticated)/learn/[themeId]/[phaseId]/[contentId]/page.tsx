@@ -49,8 +49,10 @@ import {
 } from "@/app/services/api/learning-server";
 import { fetchQuizQuestions } from "@/app/services/api/quiz-server";
 import {
+  buildReviewItemQuestionForContent,
   fetchLearnerNotesForContent,
   fetchReviewNotesForContent,
+  fetchSavedChatTurnsForContent,
 } from "@/app/services/api/review-list-server";
 import { createSlideSignedUrl } from "@/app/services/api/slides-server";
 import { createStreamPlaybackForMember } from "@/app/services/api/stream-server";
@@ -73,10 +75,17 @@ import { SubmissionForm } from "./SubmissionForm";
 
 interface PageProps {
   params: Promise<{ themeId: string; phaseId: string; contentId: string }>;
+  /** ask = requirement key (「シンラビに聞く」), followup = saved note id (「続けて聞く」). */
+  searchParams?: Promise<{ ask?: string | string[]; followup?: string | string[] }>;
 }
 
-export default async function ContentPage({ params }: PageProps) {
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function ContentPage({ params, searchParams }: PageProps) {
   const { themeId, phaseId, contentId } = await params;
+  const query = (await searchParams) ?? {};
   const themeIdNum = Number.parseInt(themeId, 10);
   const phaseIdNum = Number.parseInt(phaseId, 10);
   const contentIdNum = Number.parseInt(contentId, 10);
@@ -346,6 +355,20 @@ export default async function ContentPage({ params }: PageProps) {
     }
   }
   const showsLearnerNotes = showReviewListNotes && userId !== null && isFullyPublished;
+
+  // Only where the chat is shown and the learner has a review list to come from. Both are read
+  // with the session client from the learner's own rows; the URL carries only a key or an id.
+  const askKey = firstParam(query.ask);
+  const followUpId = Number(firstParam(query.followup));
+  const chatStartAllowed = showsAiChat && showReviewListNotes && userId !== null;
+  const [chatInitialQuestion, chatInitialTurns] = await Promise.all([
+    chatStartAllowed && aiChatKind === "exercise" && askKey
+      ? buildReviewItemQuestionForContent(userId, contentIdNum, askKey)
+      : null,
+    chatStartAllowed && Number.isSafeInteger(followUpId) && followUpId > 0
+      ? fetchSavedChatTurnsForContent(userId, contentIdNum, followUpId)
+      : null,
+  ]);
 
   // A failed lookup hides only the remaining count, not the notice.
   const aiReviewRemaining =
@@ -701,6 +724,8 @@ export default async function ContentPage({ params }: PageProps) {
           contentType={aiChatKind}
           stripeEnabled={stripeEnabled}
           canSave={showReviewListNotes}
+          initialQuestion={chatInitialQuestion ?? undefined}
+          initialTurns={chatInitialTurns ?? undefined}
         />
       )}
     </div>

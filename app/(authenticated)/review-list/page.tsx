@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { PageTitle } from "@/app/components/PageTitle";
 import { isAiChatEnabled } from "@/app/constants/ai-chat";
+import { USER_STATUS } from "@/app/constants/user";
 import {
   buildLearnerNotesForUser,
   buildReviewListForUser,
@@ -18,7 +19,7 @@ export default async function ReviewListPage({
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
-  const { userId, userRole } = await getServerAuth();
+  const { userId, userRole, userStatus } = await getServerAuth();
 
   if (userId === null || !isLearnerRole(userRole)) {
     redirect("/");
@@ -38,6 +39,10 @@ export default async function ReviewListPage({
     isAiChatEnabled() || saved.notes.length > 0 || saved.error
       ? { notes: saved.notes, loadFailed: saved.error !== null }
       : null;
+
+  // Same statuses as the chat itself (POST /api/ai-chat): the buttons lead to a page that opens it.
+  const canAskChat =
+    isAiChatEnabled() && (userStatus === USER_STATUS.ACTIVE || userStatus === USER_STATUS.TRIAL);
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -61,6 +66,7 @@ export default async function ReviewListPage({
             loadFailed: learnerNotes.error !== null,
           }}
           savedChatNotes={savedChatNotes}
+          canAskChat={canAskChat}
           themes={themes}
           initialTab={initialTab}
         />

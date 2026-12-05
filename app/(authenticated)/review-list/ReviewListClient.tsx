@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, RotateCcw, Search, Undo2 } from "lucide-react";
+import { Check, MessageCircleQuestion, RotateCcw, Search, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -165,6 +165,7 @@ export function ReviewListClient({
   orphanMemos,
   learnerNotes = { notes: [], targets: [], loadFailed: false },
   savedChatNotes,
+  canAskChat = false,
   themes = [],
   initialTab = "ai",
 }: {
@@ -174,6 +175,8 @@ export function ReviewListClient({
   learnerNotes?: { notes: LearnerNoteView[]; targets: LearnerNoteTarget[]; loadFailed: boolean };
   /** null hides the tab (chat off and nothing saved). */
   savedChatNotes: { notes: SavedChatNoteView[]; loadFailed: boolean } | null;
+  /** Chat on for this learner: shows 「シンラビに聞く」 / 「続けて聞く」. */
+  canAskChat?: boolean;
   themes?: ReviewListThemeOption[];
   initialTab?: ReviewListTab;
 }) {
@@ -242,7 +245,14 @@ export function ReviewListClient({
   const visibleChatNotes = chatNotes.filter((note) =>
     matches(
       note,
-      [note.contentTitle, note.question, note.answer, note.themeName],
+      [
+        note.contentTitle,
+        note.question,
+        note.answer,
+        note.themeName,
+        note.memo,
+        ...note.followUps.flatMap((turn) => [turn.question, turn.answer]),
+      ],
       normalizedQuery,
       activeThemeFilter
     )
@@ -439,6 +449,18 @@ export function ReviewListClient({
                                     もう一度解く
                                   </Link>
                                 </Button>
+                                {canAskChat && (
+                                  // Only the key travels: the page rebuilds the question from the
+                                  // learner's own review, so the comment never lands in the URL.
+                                  <Button asChild variant="ghost" size="sm">
+                                    <Link
+                                      href={`${item.href}?ask=${encodeURIComponent(item.requirementKey)}`}
+                                    >
+                                      <MessageCircleQuestion className="size-4" />
+                                      シンラビに聞く
+                                    </Link>
+                                  </Button>
+                                )}
                               </div>
                             </>
                           )}
@@ -525,6 +547,12 @@ export function ReviewListClient({
             loadFailed={savedChatNotes.loadFailed}
             // Functional update: two quick deletes must both stick.
             onDeleted={(id) => setChatNotes((prev) => prev.filter((note) => note.id !== id))}
+            onMemoSaved={(id, memo) =>
+              setChatNotes((prev) =>
+                prev.map((note) => (note.id === id ? { ...note, memo } : note))
+              )
+            }
+            canAskChat={canAskChat}
           />
         ))}
     </div>
