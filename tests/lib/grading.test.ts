@@ -192,6 +192,26 @@ describe("renderReviewMarkdown", () => {
     expect(md).not.toContain("コード品質");
   });
 
+  it("指摘箇所はファイル名と行で並べ、ヒントは入れない（#610）", () => {
+    const base = review(["unmet"]);
+    const md = renderReviewMarkdown(
+      {
+        ...base,
+        requirements: base.requirements.map((item) => ({ ...item, hint: "ヒント本文" })),
+        annotations: [
+          { file: "main.js", start_line: 3, end_line: 3, comment: "条件が逆です" },
+          { file: "main.js", start_line: 5, end_line: 7, comment: "戻り値がありません" },
+        ],
+      },
+      40,
+      "rubric"
+    );
+    expect(md).toContain("## 指摘箇所");
+    expect(md).toContain("- `main.js` 3行目: 条件が逆です");
+    expect(md).toContain("- `main.js` 5〜7行目: 戻り値がありません");
+    expect(md).not.toContain("ヒント本文");
+  });
+
   it("改善提案が空なら節を出さない", () => {
     const md = renderReviewMarkdown({ ...review(["met"]), suggestions: [] }, 100, "rubric");
     expect(md).not.toContain("改善提案");
@@ -202,6 +222,27 @@ describe("asReviewJson", () => {
   it("正しい形はそのまま返す", () => {
     const value = review(["met"]);
     expect(asReviewJson(value)).toBe(value);
+  });
+
+  it("ヒントと指摘箇所を読み、壊れた指摘箇所だけを飛ばす（#610）", () => {
+    const base = review(["unmet"]);
+    const annotation = { file: "a.js", start_line: 1, end_line: 1, comment: "x" };
+    const value = {
+      ...base,
+      requirements: base.requirements.map((item) => ({ ...item, hint: "h" })),
+      annotations: [annotation, { file: "a.js" }],
+    };
+    expect(asReviewJson(value)).toEqual({ ...value, annotations: [annotation] });
+  });
+
+  it("ヒントが文字列でなければ null", () => {
+    const base = review(["unmet"]);
+    expect(
+      asReviewJson({
+        ...base,
+        requirements: base.requirements.map((item) => ({ ...item, hint: 1 })),
+      })
+    ).toBeNull();
   });
 
   it.each([

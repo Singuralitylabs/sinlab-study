@@ -154,7 +154,14 @@ export default async function SubmissionsPage({ searchParams }: PageProps) {
                     )}
 
                     {submission.ai_review && (
-                      <AIReviewDisplayClient review={submission.ai_review} />
+                      <AIReviewDisplayClient
+                        review={submission.ai_review}
+                        codeFiles={
+                          submission.submission_type === "code"
+                            ? getSubmissionCodeFiles(submission)
+                            : null
+                        }
+                      />
                     )}
                   </div>
                 </div>
