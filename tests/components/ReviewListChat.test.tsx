@@ -110,7 +110,19 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
   });
 
   const buttonByText = (text: string) =>
-    [...container.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+  /** Opens the 「…」 menu of the entry showing `text` and picks `label`. */
+  const menuAction = async (text: string, label: string) => {
+    const trigger = [...container.querySelectorAll('button[aria-label="ほかの操作"]')].find(
+      (button) => button.closest("li")?.textContent?.includes(text)
+    ) as HTMLButtonElement;
+    await act(async () => {
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      trigger.click();
+    });
+    await act(async () => buttonByText(label)?.click());
+  };
+  const ask = (requirement: string) => menuAction(requirement, "シンラビに聞く");
   const panel = () => container.querySelector('section[aria-label="シンラビに相談"]');
   const chatPosts = () =>
     (fetchMock.mock.calls as FetchCall[]).filter(
@@ -153,7 +165,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     expect(panel()).toBeNull();
     expect(container.querySelector('a[href*="?ask="]')).toBeNull();
 
-    await act(async () => buttonByText("シンラビに聞く")?.click());
+    await ask("要件1");
     expect(panel()).not.toBeNull();
     const box = panel()?.querySelector("textarea") as HTMLTextAreaElement;
     expect(box.value).toContain("要件1");
@@ -164,7 +176,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
   it("「続けて聞く」は残した会話を最初に置いてチャットを開き、送らない", async () => {
     await render({ initialTab: "chat" });
     expect(container.querySelector('a[href*="?followup="]')).toBeNull();
-    await act(async () => buttonByText("続けて聞く")?.click());
+    await menuAction("前の質問", "続けて聞く");
     expect(panel()?.textContent).toContain("前の質問");
     expect(panel()?.textContent).toContain("前の回答");
     expect(chatPosts()).toHaveLength(0);
@@ -172,14 +184,18 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
 
   it("チャットで残した回答は、読み直さなくても「シンラビに聞いたこと」に出る", async () => {
     await render();
-    await act(async () => buttonByText("シンラビに聞く")?.click());
+    await ask("要件1");
     await sendQuestion();
     expect(chatPosts()).toHaveLength(1);
     expect(JSON.parse(String(chatPosts()[0][1]?.body)).contentId).toBe(1);
 
     await act(async () => buttonByText("復習リストに残す")?.click());
-    expect(container.textContent).toContain("シンラビに聞いたこと（2）");
-    // The 「入ったよ」 link switches the tab here instead of reloading the page.
+    expect(
+      [...container.querySelectorAll("button[aria-pressed]")].find((b) =>
+        b.textContent?.includes("シンラビ")
+      )?.textContent
+    ).toContain("2");
+    // The 「入ったよ」 link picks the saved answers here instead of reloading the page.
     await act(async () => buttonByText("「シンラビに聞いたこと」")?.click());
     expect(panel()).toBeNull();
     expect(container.textContent).toContain("新しい回答");
@@ -189,20 +205,16 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);
     await render();
-    const askButtons = () =>
-      [...container.querySelectorAll("button")].filter((b) =>
-        b.textContent?.includes("シンラビに聞く")
-      );
-    await act(async () => askButtons()[0].click());
+    await ask("要件1");
     await sendQuestion();
     expect(panel()?.textContent).toContain("新しい回答");
 
-    await act(async () => askButtons()[1].click());
+    await ask("要件3");
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(panel()?.textContent).toContain("新しい回答");
 
     confirm.mockReturnValue(true);
-    await act(async () => askButtons()[1].click());
+    await ask("要件3");
     expect(panel()?.textContent).not.toContain("新しい回答");
     expect(panel()?.querySelector("textarea")?.value).toContain("要件3");
   });
@@ -211,7 +223,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);
     await render();
-    await act(async () => buttonByText("シンラビに聞く")?.click());
+    await ask("要件1");
     expect(panel()?.textContent).toContain("演習1");
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
       url === "/api/ai-chat" && init?.method === "POST"
@@ -220,10 +232,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     );
     await sendQuestion();
     expect(panel()?.textContent).toContain("考え中");
-    const askButtons = [...container.querySelectorAll("button")].filter((b) =>
-      b.textContent?.includes("シンラビに聞く")
-    );
-    await act(async () => askButtons[1].click());
+    await ask("要件3");
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
@@ -231,7 +240,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     const confirm = vi.fn(() => false);
     vi.stubGlobal("confirm", confirm);
     await render();
-    await act(async () => buttonByText("シンラビに聞く")?.click());
+    await ask("要件1");
     await sendQuestion();
     await typeQuestion("もう一つ質問");
     await sendQuestion();
@@ -245,10 +254,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     );
     await typeQuestion("三つ目の質問");
     await sendQuestion();
-    const askButtons = [...container.querySelectorAll("button")].filter((b) =>
-      b.textContent?.includes("シンラビに聞く")
-    );
-    await act(async () => askButtons[1].click());
+    await ask("要件3");
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
@@ -256,21 +262,18 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     const confirm = vi.fn(() => true);
     vi.stubGlobal("confirm", confirm);
     await render();
-    await act(async () => buttonByText("シンラビに聞く")?.click());
+    await ask("要件1");
     await sendQuestion();
     await act(async () =>
       panel()?.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')?.click()
     );
     expect(panel()).toBeNull();
-    await act(async () => buttonByText("シンラビに聞く")?.click());
+    await ask("要件1");
     expect(panel()?.textContent).toContain("新しい回答");
     expect(confirm).not.toHaveBeenCalled();
 
     await act(async () => buttonByText("復習リストに残す")?.click());
-    const askButtons = [...container.querySelectorAll("button")].filter((b) =>
-      b.textContent?.includes("シンラビに聞く")
-    );
-    await act(async () => askButtons[1].click());
+    await ask("要件3");
     expect(confirm).not.toHaveBeenCalled();
   });
 });

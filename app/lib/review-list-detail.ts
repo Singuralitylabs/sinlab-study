@@ -29,13 +29,6 @@ export function canOpenInPlace(contentType: ContentType | undefined): boolean {
   return contentType === "text" || contentType === "exercise" || contentType === "slide";
 }
 
-/** Button label for a memo / saved answer: says what opens. */
-export function inPlaceLabel(contentType: ContentType | undefined): string {
-  if (contentType === "exercise") return "課題文をここで見る";
-  if (contentType === "slide") return "スライドの解説をここで読む";
-  return "記事をここで読む";
-}
-
 export function reviewListDetailUrl(params: {
   contentId: number;
   reviewId?: number;

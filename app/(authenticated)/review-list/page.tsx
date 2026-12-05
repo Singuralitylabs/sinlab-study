@@ -11,7 +11,6 @@ import {
 import { isLearnerRole } from "@/app/services/auth/permissions";
 import { getServerAuth } from "@/app/services/auth/server-auth";
 import { ReviewListClient, type ReviewListTab } from "./ReviewListClient";
-import { ReviewListGuide } from "./ReviewListGuide";
 
 const TABS: readonly ReviewListTab[] = ["ai", "memo", "chat"];
 
@@ -27,7 +26,7 @@ export default async function ReviewListPage({
   }
 
   const { tab } = await searchParams;
-  const initialTab = TABS.find((candidate) => candidate === tab) ?? "ai";
+  const initialTab = TABS.find((candidate) => candidate === tab);
 
   const [{ items, orphanMemos, themes, contentTypes, error }, saved, learnerNotes] =
     await Promise.all([
@@ -51,7 +50,6 @@ export default async function ReviewListPage({
         title="復習リスト"
         description="つまずいたところや覚えておきたいことを、あとで見直すための場所です。"
       />
-      <ReviewListGuide />
       {error ? (
         <p className="text-sm text-destructive py-8 text-center">
           復習リストの取得に失敗しました。時間をおいて再読み込みしてください。
