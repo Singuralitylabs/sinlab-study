@@ -175,8 +175,8 @@ export function buildRecordSections(
       note.themeId,
       note.themeName,
       note.contentId,
-      note.contentId === null ? null : note.contentTitle,
-      note.contentId === null ? null : note.href
+      note.contentId !== null ? note.contentTitle : note.themeId !== null ? "テーマ全体" : null,
+      note.href
     ).notes.push(note);
   }
   for (const note of chats) {
@@ -657,7 +657,14 @@ export function ReviewListClient({
         )}
 
         {sections.length === 0 ? (
-          <EmptyState {...(recordsOfFilter === 0 ? EMPTY_MESSAGES[kindFilter] : NO_MATCH)} />
+          <EmptyState
+            {...(recordsOfFilter > 0
+              ? NO_MATCH
+              : // Only understood flags left: say so, not 「まだ空です」 under the toggle that shows them.
+                reviewedCount > 0 && showKind("ai")
+                ? EMPTY_MESSAGES.ai
+                : EMPTY_MESSAGES[kindFilter])}
+          />
         ) : (
           <div className="space-y-8">
             {sections.map((section) => (

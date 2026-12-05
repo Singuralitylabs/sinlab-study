@@ -70,7 +70,13 @@ function RecordMenu({ items }: { items: MenuItem[] }) {
           <MoreHorizontal className="size-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-1">
+      <PopoverContent
+        align="end"
+        className="w-auto p-1"
+        // Radix returns focus to the trigger on close, which would pull it away from the memo
+        // field or the chat box the picked action just focused.
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
         <div className="flex flex-col">
           {items.map((item) => (
             <Button
@@ -435,7 +441,7 @@ function latestFlagged(items: readonly ReviewListItemView[]): ReviewListItemView
 export type RecordCard = {
   key: string;
   contentId: number | null;
-  /** Null for a theme as a whole and for その他. */
+  /** 「テーマ全体」 for a theme as a whole; null for その他, whose section heading says it all. */
   title: string | null;
   href: string | null;
   flags: ReviewListItemView[];
@@ -466,7 +472,7 @@ export function RecordCardView({
             {card.title}
           </Link>
         ) : (
-          <p className="font-medium">{card.title ?? "テーマ全体"}</p>
+          card.title && <p className="font-medium">{card.title}</p>
         )}
         {openFlags.length > 1 && (
           <button

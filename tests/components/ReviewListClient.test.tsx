@@ -122,10 +122,12 @@ describe("復習リストの並び (#632)", () => {
     );
     expect(sections.map((section) => section.themeName)).toEqual(["テーマ1", "テーマ2", "その他"]);
     expect(sections[0].cards.map((card) => [card.contentId, card.title])).toEqual([
-      [null, null],
+      [null, "テーマ全体"],
       [1, "演習1"],
       [3, "演習3"],
     ]);
+    expect(sections[0].cards[0].href).toBe("/learn/1");
+    expect(sections[2].cards[0].title).toBeNull();
     const content1 = sections[0].cards[1];
     expect(content1.flags).toHaveLength(1);
     expect(content1.notes.map((note) => note.id)).toEqual([12]);
@@ -272,6 +274,18 @@ describe("復習リストの画面", () => {
     await act(async () => back[back.length - 1].click());
     expect(container.textContent).not.toContain("また指摘されました");
     expect(chip("AI指摘")?.textContent).toContain("要復習 2");
+  });
+
+  it("最後の指摘を理解したら、「まだ空」ではなく要復習がないことを出す", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+    await render({
+      items: [item(1, 1)],
+      learnerNotes: { notes: [], targets, loadFailed: false },
+      savedChatNotes: null,
+    });
+    await act(async () => buttonByText("理解した")?.click());
+    expect(container.textContent).toContain("要復習の指摘はありません");
+    expect(container.textContent).not.toContain("まだ空です");
   });
 
   it("保存に失敗したら移さずにエラーを出す", async () => {
