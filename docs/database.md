@@ -43,6 +43,9 @@ erDiagram
     learning_themes ||--o{ certificates : "1:N"
     users ||--o{ review_notes : "1:N"
     learning_contents ||--o{ review_notes : "1:N"
+    users ||--o{ learner_notes : "1:N"
+    learning_themes ||--o{ learner_notes : "0..N"
+    learning_contents ||--o{ learner_notes : "0..N"
     announcements ||--o{ announcement_reads : "1:N"
     users ||--o{ announcement_reads : "1:N"
     users ||--o{ playground_templates : "created_by"
@@ -63,6 +66,7 @@ erDiagram
 - `image_url`: サムネイル画像。Storage 配信分は環境非依存の相対パス `/storage/v1/object/public/thumbnails/theme-{id}/thumbnail.{ext}?v={timestamp}` を保存する。未設定時はプレースホルダー表示
 - `theme_color`: テーマカラー（`#RRGGBB`。CHECK で形式を固定。NULL 可）。サムネイル画像の背景色を `/manage` で登録し、修了証の配色に使う（[機能設計書](./specification.md)13.4節）。NULL は未設定で、修了証は `theme_id` で選ぶ既定のパレットになる。本番と開発で `theme_id` が違うため、値はマイグレーションで入れず `/manage` で環境ごとに登録する
 - `hero_image_url`: フェーズ一覧（`/learn/[themeId]`）の冒頭に出す横長（16:5）の専用画像（任意）。`image_url` と同じ形式で `/storage/v1/object/public/thumbnails/theme-{id}/hero.{ext}?v={timestamp}` を保存する。NULL のときは `image_url` を中央基準で切り抜いて使い、どちらも無ければヒーローを出さない
+- `ai_review_code_examples`: AIレビューの直し方のヒント・指摘箇所でコード例を示すか（NOT NULL、既定 true。#610）。受講生がコードを手で書かないテーマ（AI駆動開発）では false にし、AI への頼み方と確かめ方を書かせる（[機能設計書](./specification.md)6.1.2節）。秘匿ではなく、AIレビュー API は受講生の通常クライアントで読む。定義は `20261205090000_add_theme_ai_review_code_examples.sql`
 - `is_coming_soon`: 準備中として表示するか（NOT NULL、既定 false。#593）。`is_published` が true でない間だけ意味を持ち、受講者の `/learn` に「coming soon...」のカードとして見出しだけを出す（[機能設計書](./specification.md)3.3節）。公開済みの行では無視する。受講者は RLS で未公開テーマの行を読めないため、表示用の値は `get_coming_soon_themes()`（`SECURITY DEFINER`。`is_coming_soon = true AND is_published IS NOT TRUE AND is_deleted = false` の行の `id, name, description, image_url, display_order` だけを返し、呼び出し元の `get_user_status()` が `active` / `trial` でなければ0行。EXECUTE は `authenticated` / `service_role` のみ）から取る。**RLS を広げて見せない**（フェーズ・コンテンツの取得や進捗の集計は RLS に頼って未公開テーマを除いているため、混ざる）。定義は `20261124090000_add_theme_coming_soon.sql`
 
 ### 3.2 learning_phases（学習フェーズ）
@@ -131,7 +135,7 @@ erDiagram
 - 受講生は自分の提出に紐づくレビューのみ閲覧でき、admin / maintainer は全件閲覧できる（6.4参照）
 - `counts_toward_limit`（NOT NULL・既定 `true`）: 管理者のリセット（#482）で `false` になった行は、回数の上限の集計に数えない。行・履歴・合格判定・トークン記録は残す。**1提出1行の枠は解放しない**（レビュー済みの提出を再実行するには再レビューの許可が要る）。再レビューの許可は完了済みの行（**合格済みは除く**。修了証の根拠になるため）を `failed` に戻し、あわせて `false` にする（再実行は回数を消費しない。`claim_ai_review()` は再利用時にこの列を触らない）
 - 管理者の操作は RPC `admin_reset_ai_review_limits()` / `admin_reopen_ai_review()`（service_role のみ。`claim_ai_review()` と同じユーザー単位の advisory lock の中で実行）。操作履歴は `ai_review_limit_resets`（3.25）
-- `review_json`（JSONB）: 構造化結果 `{ requirements: [{ key, name, status, comment }], code_quality: { level, comment }, suggestions, advice }`。`review_content` には同じ内容を Markdown に描画した文字列を保存し、旧来の表示との互換を保つ
+- `review_json`（JSONB）: 構造化結果 `{ requirements: [{ key, name, status, comment, hint? }], code_quality: { level, comment }, suggestions, advice, annotations? }`。`hint`（partial / unmet の直し方）と `annotations`（`[{ file, start_line, end_line, comment, requirement_key? }]`。提出コードの指摘箇所）は #610 以降のコード提出だけが持つ任意項目で、点数・合否・復習リストには使わない（[機能設計書](./specification.md)6.1.2節）。`review_content` には同じ内容を Markdown に描画した文字列を保存し、旧来の表示との互換を保つ
 - `score_kind`（NOT NULL・既定 `legacy`・CHECK）: `rubric` = 採点基準に基づく採点 / `estimated` = 基準未設定の参考採点 / `none` = URL 提出で採点対象外 / `legacy` = 構造化採点以前の自由文レビュー / `incomplete` = このシステムが作成し、まだ採点が完了していない行（`pending` / `processing` / `failed`）。既定は `legacy` のままなので既存行は再採点せず、新規の確保と再利用だけが `incomplete` を書く。完了時に `rubric` / `estimated` / `none` へ置き換わる
 - `overall_score`: コードが判定ラベルから計算した 0〜100（AI の出した数値ではない）。`none` は NULL
 - `rubric_version`: `score_kind = 'rubric'` のとき、採点に使った `grading_rubric.version`
@@ -290,9 +294,11 @@ Stripe Webhookイベントの処理権（claim）記録。`event.id`（`evt_...`
 復習リストの**項目自体は持たない**（`ai_reviews.review_json` から都度導出。[機能設計書](./specification.md)15章）。本人の一言メモと「理解した」チェックだけを保存する（#309）。
 
 - `user_id`（`users.id`、`ON DELETE CASCADE`）、`content_id`（`learning_contents.id`、`ON DELETE CASCADE`）
-- `requirement_key`（TEXT NULL）: 要件キー。**NULL はコンテンツ単位の自由記述メモ**（学習メモ）
+- `requirement_key`（TEXT NULL）: 要件キー。NULL はコンテンツ単位の自由記述メモ（旧「学習メモ」）。**#607 PR 2 で `learner_notes` へ複写し、アプリは読み書きしない**（行は残す）
 - `memo`（TEXT NULL、最大 500 文字。CHECK。超過はアプリが 400）
-- `understood_at`（TIMESTAMPTZ NULL）: 「理解した」チェック時刻。克服済み判定には使わない
+- `understood_at`（TIMESTAMPTZ NULL）: 「理解した」を押した時刻（「要復習に戻す」で NULL）
+- `reopened_at`（TIMESTAMPTZ NULL。#623）: 「要復習に戻す」を押した時刻（「理解した」で NULL）。`understood_at` が NULL のとき、「まだ押していない」と「要復習に戻した」を見分けるために持つ
+- 関数 `review_list_manual_status_since()`（#623）: `20261204090000_review_list_learner_status.sql` を当てた時刻を返す（関数の本体に固定。`authenticated` と `service_role` が EXECUTE）。これより前に再提出で達成した項目は、どちらのボタンも押していなければ復習済みとみなす（[機能設計書](./specification.md)15.1節）。データは書き換えない
 - 一意性: `UNIQUE INDEX (user_id, content_id, COALESCE(requirement_key, ''))`（NULL キーは 1 コンテンツ 1 行）
 - RLS は 6.19 節
 
@@ -342,6 +348,22 @@ RLS は有効化しポリシーは作らない（`push_subscriptions` と同じ�
 
 受講生が「復習リストに残す」を押したシンラビの回答と、その直前の質問。`user_id`（`ON DELETE CASCADE`）、`content_id`（`ON DELETE CASCADE`）、`question`（1〜500文字。CHECK）、`answer`（1〜2,000文字。CHECK）、`created_at`。1人あたりの件数の上限（300件）はアプリが確かめる。
 
+- `follow_ups`（JSONB。NULL 可。#607）: 「この会話をまとめて残す」で保存したときの2往復目以降（`[{ question, answer }]`、古い順）。1往復目は `question` / `answer` に入れるので、既存の読み手と CHECK はそのまま効く。1件だけ残したときは NULL。会話は最大 10 往復（`AI_CHAT_SAVED_CONVERSATION_MAX_TURNS`。長い会話は最後の 10 往復）で、CHECK は配列・1〜9 件・JSON 全体 100,000 バイトまで。各往復の形と文字数（質問 500・回答 2,000）は API が確かめる。読むときは形の合わない要素を飛ばす（`parseSavedChatFollowUps()`）
+- `memo`（NULL 可。500 文字まで。CHECK。#607）: 受講生がその回答に付けたメモ。空は NULL
+- 作成後に変えられるのは `memo` だけ（`authenticated` の UPDATE は列単位で GRANT）。定義は `20261203100000_add_ai_chat_saved_note_memo_and_follow_ups.sql`
+
+### 3.31 learner_notes（自分のメモ）
+
+受講生が復習リスト・コンテンツ詳細の「復習リストに追加」で残すメモ（#607。[機能設計書](./specification.md)15章）。1人が何件でも持てる（上限 300 件はアプリが確かめる。`LEARNER_NOTES_MAX_PER_USER`）。
+
+- `user_id`（`ON DELETE CASCADE`）、`theme_id`（NULL 可。`learning_themes`、`ON DELETE CASCADE`）、`content_id`（NULL 可。`learning_contents`、`ON DELETE CASCADE`）
+- 置き場所: `theme_id` と `content_id` が両方あればそのコンテンツ、`theme_id` だけならテーマ全体、両方 NULL なら「その他」。CHECK で `content_id` があれば `theme_id` も必須。コンテンツがそのテーマに属することは INSERT の RLS が確かめる
+- `title`（1〜80 文字。CHECK）、`body`（2,000 文字まで。既定 `''`）、`created_at` / `updated_at`（トリガー）
+- 作成後に変えられるのは `title` / `body` だけ（`authenticated` の UPDATE は列単位で GRANT）
+- 作成時に、`review_notes` の `requirement_key IS NULL` で本文のある行を、タイトル「学習メモ」・テーマはコンテンツの属するテーマとして複写する（`20261203090000_add_learner_notes.sql`）。元の行は消さないため破壊的変更ではない
+- リリース手順: migration を当ててからデプロイまでの間に旧画面で書かれた学習メモは、複写から漏れる。デプロイの後に、同じ migration ファイルの末尾の INSERT（「copy existing free memos」以下）を SQL Editor でもう一度実行して拾う。`NOT EXISTS` で同じ本文は二重に入らない。間に旧画面で書き換えたメモは、別のメモとしてもう1件入る（消えはしない）。**再実行はデプロイ直後の1回だけにする**（本文で照合するため、デプロイ後に受講生が新画面で直した・消した「学習メモ」は、再実行すると元の本文でもう一度入る）
+- RLS は 6.23 節
+
 ### 3.30 playground_templates（コードを試す のひな形）
 
 運営が作り、短いリンク（`/playground/t/<slug>`）で配るコード一式（[機能設計書](./specification.md)18.3節）。**利用者が書いたコードは DB に持たない**（ブラウザの `localStorage` だけ。18.2節）。
@@ -368,6 +390,7 @@ AIレビュー・シンラビ相談の失敗を Slack に知らせる通知（[�
 - `learning_contents.pdf_url` の部分インデックス `idx_learning_contents_pdf_url`（`pdf_url IS NOT NULL`）は、slides の Storage SELECT ポリシーの `EXISTS`（`pdf_url = storage.objects.name`）向け（6.8参照）
 - `announcements` は公開済み・未削除に絞った `published_at DESC` の部分インデックス（受講生向け一覧と、一斉送信の送信待ち抽出向け）、`announcement_reads` は `user_id`（未読件数の算出向け）
 - `review_notes` は `(user_id, content_id, COALESCE(requirement_key, ''))` の一意インデックス（NULL キーの自由記述を 1 コンテンツ 1 行に制限）と `user_id` / `content_id` の検索用
+- `learner_notes` は `(user_id, created_at)`（本人の一覧・件数）と、`theme_id` / `content_id`（外部キーの CASCADE 削除向け）
 - UNIQUE 制約が暗黙に作るインデックス（`user_progress(user_id, content_id)`・`ai_reviews(submission_id)`・`users(auth_id)`・`quiz_questions(content_id, display_order)` 等）と重複する covering インデックスは追加しない。`users(auth_id)` は RLS ヘルパー（5.2）の検索を賄う
 
 ---
@@ -556,9 +579,20 @@ INSERT / DELETE のポリシーは定義しない（行はマイグレーショ�
 | `ai_chat_settings` | SELECT | 認証済み全員 | `true`（機微な値ではない） |
 | `ai_chat_settings` | UPDATE | admin | `(select get_user_role()) = 'admin'`（USING / WITH CHECK とも） |
 | `ai_chat_saved_notes` | SELECT / DELETE | 本人のみ | `user_id = (select get_user_id())` |
+| `ai_chat_saved_notes` | UPDATE | 本人のみ | `user_id = (select get_user_id())`（USING / WITH CHECK。列は `memo` だけ GRANT） |
 | `ai_chat_saved_notes` | INSERT | 本人のみ | `user_id = (select get_user_id()) AND EXISTS (SELECT 1 FROM learning_contents lc WHERE lc.id = content_id)`（可視性は `learning_contents` の SELECT RLS に委ねる。お試しはお試し公開のコンテンツだけ） |
 
-`ai_chat_usage` の INSERT / UPDATE / DELETE は `authenticated` から REVOKE し、書き込みは `claim_ai_chat()`（service_role のみ EXECUTE。ユーザー単位の advisory lock の中で、回答待ちの `pending` 行があれば `busy`、無ければ数えて INSERT）と API の service_role だけにする。`ai_chat_settings` の INSERT / DELETE と `ai_chat_saved_notes` の UPDATE も REVOKE する。**admin / maintainer も他人の保存した回答は読めない**。定義は `20261117090000_add_ai_chat.sql`。
+`ai_chat_usage` の INSERT / UPDATE / DELETE は `authenticated` から REVOKE し、書き込みは `claim_ai_chat()`（service_role のみ EXECUTE。ユーザー単位の advisory lock の中で、回答待ちの `pending` 行があれば `busy`、無ければ数えて INSERT）と API の service_role だけにする。`ai_chat_settings` の INSERT / DELETE も REVOKE する。`ai_chat_saved_notes` の UPDATE は REVOKE したうえで `memo` 列だけを GRANT する（#607）。**admin / maintainer も他人の保存した回答は読めない**。定義は `20261117090000_add_ai_chat.sql`。
+
+### 6.23 learner_notes
+
+| 操作 | 対象 | 条件 |
+|:--|:--|:--|
+| SELECT / DELETE | 本人のみ | `user_id = (select get_user_id())` |
+| INSERT | 本人のみ | `user_id = (select get_user_id())` かつ、`theme_id` があれば `learning_themes` に、`content_id` があれば `learning_contents`（`learning_phases` 経由でその `theme_id` に属する）に EXISTS（可視性は各テーブルの SELECT RLS に委ねる。お試しはお試し公開のコンテンツだけ） |
+| UPDATE | 本人のみ | `user_id = (select get_user_id())`（USING / WITH CHECK とも）。列は `title` / `body` だけ GRANT |
+
+**admin / maintainer も他人のメモは読めない**。
 
 ### 6.22 playground_templates
 

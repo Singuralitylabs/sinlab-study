@@ -189,7 +189,16 @@ export default async function ManageSubmissionsPage({ searchParams }: PageProps)
                   />
                 )}
 
-                {submission.ai_review && <AIReviewDisplayClient review={submission.ai_review} />}
+                {submission.ai_review && (
+                  <AIReviewDisplayClient
+                    review={submission.ai_review}
+                    codeFiles={
+                      submission.submission_type === "code"
+                        ? getSubmissionCodeFiles(submission)
+                        : null
+                    }
+                  />
+                )}
               </CardContent>
             </Card>
           ))}

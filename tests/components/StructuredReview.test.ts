@@ -51,6 +51,86 @@ describe("StructuredReview", () => {
     expect(html).toContain("次は検証を足しましょう");
   });
 
+  it("指摘箇所は提出コードの該当行を行番号付きで切り出し、要件名を添える（#610）", () => {
+    const html = renderToStaticMarkup(
+      createElement(StructuredReview, {
+        reviewJson: {
+          ...reviewJson,
+          annotations: [
+            {
+              file: "main.js",
+              start_line: 2,
+              end_line: 2,
+              comment: "検証がありません",
+              requirement_key: "r2",
+            },
+          ],
+        },
+        scoreKind: "rubric",
+        passDisplay: null,
+        codeFiles: [{ filename: "main.js", language: "javascript", content: "a\nsubmit()\nc" }],
+      })
+    );
+    expect(html).toContain("指摘箇所");
+    expect(html).toContain("2行目");
+    expect(html).toContain("（検証する）");
+    expect(html).toContain("submit()");
+    expect(html).toContain("検証がありません");
+  });
+
+  it("提出コードが無いときは、指摘箇所を行番号と文字だけで出す", () => {
+    const html = renderToStaticMarkup(
+      createElement(StructuredReview, {
+        reviewJson: {
+          ...reviewJson,
+          annotations: [
+            { file: "main.js", start_line: 2, end_line: 3, comment: "検証がありません" },
+          ],
+        },
+        scoreKind: "rubric",
+        passDisplay: null,
+      })
+    );
+    expect(html).toContain("2〜3行目");
+    expect(html).toContain("検証がありません");
+    expect(html).not.toContain("<pre");
+  });
+
+  it("直し方のヒントは partial / unmet の要件にだけ折りたたんで出す", () => {
+    const html = renderToStaticMarkup(
+      createElement(StructuredReview, {
+        reviewJson: {
+          ...reviewJson,
+          requirements: [
+            { key: "r1", name: "フォームがある", status: "met", comment: "OK", hint: "出ない" },
+            { key: "r2", name: "検証する", status: "unmet", comment: "未実装", hint: "出るヒント" },
+          ],
+        },
+        scoreKind: "rubric",
+        passDisplay: null,
+      })
+    );
+    expect(html).toContain("<details");
+    expect(html).toContain("直し方のヒントを見る");
+    expect(html).toContain("出るヒント");
+    expect(html).not.toContain("出ない");
+  });
+
+  it("URL 提出（none）には指摘箇所を出さない", () => {
+    const html = renderToStaticMarkup(
+      createElement(StructuredReview, {
+        reviewJson: {
+          ...reviewJson,
+          requirements: [],
+          annotations: [{ file: "x", start_line: 1, end_line: 1, comment: "出ない指摘" }],
+        },
+        scoreKind: "none",
+        passDisplay: null,
+      })
+    );
+    expect(html).not.toContain("出ない指摘");
+  });
+
   it("estimated は参考採点の注記を表示する", () => {
     expect(renderReview("estimated")).toContain("参考採点（採点基準未設定）");
   });

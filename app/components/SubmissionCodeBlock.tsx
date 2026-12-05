@@ -19,18 +19,16 @@ interface SubmissionCodeBlockProps {
   files: CodeFile[];
   preClassName?: string;
   previewSource?: SubmissionPreviewSource | null;
+  /** false when the caller draws the preview itself (to keep it mounted across layouts). */
+  showPreviewPanel?: boolean;
 }
 
-export function SubmissionCodeBlock({
-  files,
-  preClassName,
-  previewSource,
-}: SubmissionCodeBlockProps) {
-  if (files.length === 0) {
-    return null;
-  }
-
-  const display = previewSource
+/** Preview/console flags for submitted files, from the exercise settings when they are known. */
+export function resolveSubmissionPreviewDisplay(
+  files: CodeFile[],
+  previewSource?: SubmissionPreviewSource | null
+) {
+  return previewSource
     ? resolvePreviewDisplay({
         files: resolveSubmissionFileSlots({
           submissionFileSlots: previewSource.submissionFileSlots,
@@ -42,6 +40,33 @@ export function SubmissionCodeBlock({
         previewBaseHtml: previewSource.previewBaseHtml,
       })
     : resolvePreviewDisplay({ files, showPreview: null, showConsole: null });
+}
+
+export function SubmissionFileLabel({ file, index }: { file: CodeFile; index: number }) {
+  return (
+    <div className="mb-1 flex min-h-5 min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
+      {/* Filenames have no spaces; without a break they widen the card past the viewport. */}
+      <span className="min-w-0 break-all font-mono">{file.filename || `ファイル${index + 1}`}</span>
+      {file.language && (
+        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase">
+          {file.language}
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function SubmissionCodeBlock({
+  files,
+  preClassName,
+  previewSource,
+  showPreviewPanel = true,
+}: SubmissionCodeBlockProps) {
+  if (files.length === 0) {
+    return null;
+  }
+
+  const display = resolveSubmissionPreviewDisplay(files, previewSource);
 
   if (files.length === 1 && !files[0].filename && !display.preview && !display.console) {
     return <pre className={cn("max-w-full overflow-x-auto", preClassName)}>{files[0].content}</pre>;
@@ -52,21 +77,11 @@ export function SubmissionCodeBlock({
       {files.map((file, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: read-only list, filename may repeat
         <div key={`${index}-${file.filename}`} className="min-w-0">
-          <div className="mb-1 flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
-            {/* Filenames have no spaces; without a break they widen the card past the viewport. */}
-            <span className="min-w-0 break-all font-mono">
-              {file.filename || `ファイル${index + 1}`}
-            </span>
-            {file.language && (
-              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] uppercase">
-                {file.language}
-              </span>
-            )}
-          </div>
+          <SubmissionFileLabel file={file} index={index} />
           <pre className={cn("max-w-full overflow-x-auto", preClassName)}>{file.content}</pre>
         </div>
       ))}
-      {(display.preview || display.console) && (
+      {showPreviewPanel && (display.preview || display.console) && (
         <HtmlPreviewNoSSR
           files={files}
           collapsible

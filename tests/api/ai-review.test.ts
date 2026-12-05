@@ -782,6 +782,42 @@ describe("POST /api/ai-review - 単一ファイル提出の言語", () => {
     );
   });
 
+  it("テーマの ai_review_code_examples を codeExamples として渡す（読めなければ true）", async () => {
+    const withTheme = (themeResult: { data: unknown; error: unknown }) =>
+      vi.mocked(createServerSupabaseClient).mockResolvedValue(
+        createMockSupabaseClient({
+          tableResults: {
+            submissions: {
+              data: {
+                id: 1,
+                user_id: memberAuth.userId,
+                content_id: 5,
+                submission_type: "code",
+                url: null,
+                code_content: "const a = 1;",
+                code_files: null,
+                content: { id: 5, exercise_instructions: "課題", code_language: "javascript" },
+              },
+              error: null,
+            },
+            learning_contents: themeResult,
+          },
+        }) as never
+      );
+
+    withTheme({ data: { phase: { theme: { ai_review_code_examples: false } } }, error: null });
+    await POST(request() as never);
+    withTheme({ data: { phase: { theme: { ai_review_code_examples: true } } }, error: null });
+    await POST(request() as never);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    withTheme({ data: null, error: { message: "column does not exist" } });
+    const res = await POST(request() as never);
+
+    expect(res.status).toBe(200);
+    const passed = vi.mocked(generateReview).mock.calls.map((call) => call[0].codeExamples);
+    expect(passed).toEqual([false, true, true]);
+  });
+
   it("提出が starter_files と同一なら 400（claim 前）", async () => {
     const starter = [{ filename: "index.html", language: "html", content: "<div></div>" }];
     mockSubmission({

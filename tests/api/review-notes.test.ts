@@ -165,6 +165,31 @@ describe("PUT /api/review-notes - upsert", () => {
     expect(updateBuilder?.eq).toHaveBeenCalledWith("user_id", 2);
   });
 
+  it("「理解した」は understood_at、「要復習に戻す」は reopened_at を入れ、もう一方を消す (#623)", async () => {
+    const row = { id: 9, memo: null, understood_at: null };
+    const client = createMockSupabaseClient({
+      tableResults: {
+        review_notes: [
+          { data: row, error: null },
+          { data: row, error: null },
+          { data: row, error: null },
+          { data: row, error: null },
+        ],
+      },
+    });
+    vi.mocked(createServerSupabaseClient).mockResolvedValue(client as never);
+
+    await PUT(putRequest({ contentId: 1, requirementKey: "r1", understood: true }) as never);
+    await PUT(putRequest({ contentId: 1, requirementKey: "r1", understood: false }) as never);
+
+    const updates = vi
+      .mocked(client.from)
+      .mock.results.map((r) => r.value)
+      .flatMap((b) => b.update.mock.calls.map((call: unknown[]) => call[0]));
+    expect(updates[0]).toEqual({ understood_at: expect.any(String), reopened_at: null });
+    expect(updates[1]).toEqual({ understood_at: null, reopened_at: expect.any(String) });
+  });
+
   it("他人の userId を送っても無視し、認証ユーザーで書く", async () => {
     const client = createMockSupabaseClient({
       tableResults: {

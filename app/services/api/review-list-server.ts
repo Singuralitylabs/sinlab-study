@@ -1,21 +1,39 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import { cache } from "react";
-import { buildSavedChatNoteViews, type SavedChatNoteView } from "@/app/lib/ai-chat-saved-notes";
+import { contentTitleWithType } from "@/app/constants/content";
+import { buildReviewItemQuestion } from "@/app/lib/ai-chat-client";
+import {
+  buildSavedChatNoteViews,
+  parseSavedChatFollowUps,
+  type SavedChatNoteView,
+  type SavedChatTurn,
+  savedChatNoteTurns,
+} from "@/app/lib/ai-chat-saved-notes";
+import {
+  buildLearnerNoteTargets,
+  buildLearnerNoteViews,
+  type LearnerNoteRow,
+  type LearnerNoteTarget,
+  type LearnerNoteView,
+} from "@/app/lib/learner-notes";
 import {
   applyPublishedNestedThemeFilters,
+  type NestedThemeContentRow,
   type NestedThemeTree,
   orderContentsAcrossThemes,
 } from "@/app/lib/published-theme-tree";
 import {
-  countUnovercomeReviewItems,
   type DerivedReviewItem,
+  deriveReviewListItems,
   deriveReviewListWithRequirementNames,
   filterReviewItemsToVisibleContents,
   findOrphanRequirementNotes,
   type ReviewListSourceReview,
+  resolveReviewItemState,
+  reviewNoteKey,
   sortReviewItemsByLearningOrder,
 } from "@/app/lib/review-list";
-import type { ScoreKind } from "@/app/types";
+import type { ContentType, ScoreKind } from "@/app/types";
 import { createServerSupabaseClient } from "./supabase-server";
 
 export type ReviewNoteRow = {
@@ -23,11 +41,14 @@ export type ReviewNoteRow = {
   requirement_key: string | null;
   memo: string | null;
   understood_at: string | null;
+  reopened_at: string | null;
 };
 
 export type ReviewListContentMeta = {
   contentId: number;
   title: string;
+  /** Decides whether the list can open the content in place (#624). */
+  contentType: ContentType;
   themeId: number;
   themeName: string;
   phaseId: number;
@@ -40,17 +61,13 @@ export type ReviewListItemView = DerivedReviewItem & {
   themeName: string;
   href: string;
   memo: string | null;
-  understoodAt: string | null;
+  /** 復習済み / labels: see resolveReviewItemState (only the learner's buttons move an item). */
+  reviewed: boolean;
+  achieved: boolean;
+  flaggedAgain: boolean;
 };
 
-export type FreeMemoView = {
-  contentId: number;
-  contentTitle: string;
-  themeId: number;
-  themeName: string;
-  href: string;
-  memo: string;
-};
+export type ReviewListThemeOption = { themeId: number; themeName: string };
 
 /** Requirement-keyed note whose item was replaced (estimated key rename) or dropped from the list. */
 export type OrphanMemoView = {
@@ -69,7 +86,11 @@ export type OrphanMemoView = {
  * Completed AI reviews for the learner (session client + RLS). Used only to derive the review
  * list in memory — never copied into review_notes.
  */
-export async function fetchReviewListSourceReviews(userId: number): Promise<{
+export async function fetchReviewListSourceReviews(
+  userId: number,
+  /** Limits to one content (「シンラビに聞く」 on its page); omitted = every content. */
+  contentId?: number
+): Promise<{
   data: ReviewListSourceReview[];
   error: PostgrestError | null;
 }> {
@@ -78,13 +99,17 @@ export async function fetchReviewListSourceReviews(userId: number): Promise<{
   const reviews: ReviewListSourceReview[] = [];
 
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase
+    let query = supabase
       .from("submissions")
       .select(
         "id, content_id, ai_review:ai_reviews!inner(id, status, score_kind, review_json, reviewed_at, created_at)"
       )
       .eq("user_id", userId)
-      .eq("ai_review.status", "completed")
+      .eq("ai_review.status", "completed");
+    if (contentId !== undefined) {
+      query = query.eq("content_id", contentId);
+    }
+    const { data, error } = await query
       .order("id", { ascending: true })
       .range(offset, offset + pageSize - 1);
 
@@ -134,7 +159,7 @@ export async function fetchReviewNotes(userId: number): Promise<{
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
       .from("review_notes")
-      .select("content_id, requirement_key, memo, understood_at")
+      .select("content_id, requirement_key, memo, understood_at, reopened_at")
       .eq("user_id", userId)
       .order("id", { ascending: true })
       .range(offset, offset + pageSize - 1);
@@ -162,7 +187,7 @@ export async function fetchReviewNotesForContent(
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("review_notes")
-    .select("content_id, requirement_key, memo, understood_at")
+    .select("content_id, requirement_key, memo, understood_at, reopened_at")
     .eq("user_id", userId)
     .eq("content_id", contentId);
 
@@ -172,6 +197,23 @@ export async function fetchReviewNotesForContent(
   }
   return { data: data ?? [], error: null };
 }
+
+/**
+ * When the list became learner-controlled in this environment (#623). Fixed in the DB function at
+ * migration time. If it cannot be read, "now" is used: old achieved items then stay 復習済み (as
+ * before the release), which is the safe side for the 要復習 count.
+ */
+export const fetchReviewListManualStatusSince = cache(async (): Promise<string> => {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.rpc("review_list_manual_status_since");
+  if (error || typeof data !== "string") {
+    if (error) {
+      console.error("復習リストの基準時刻の取得エラー:", error.message);
+    }
+    return new Date().toISOString();
+  }
+  return data;
+});
 
 /**
  * Visible contents in learning order (same published filters as theme progress). Session client;
@@ -189,7 +231,7 @@ export const fetchReviewListContentOrder = cache(
       supabase
         .from("learning_themes")
         .select(
-          "id, name, display_order, phases:learning_phases(id, name, display_order, is_appendix, contents:learning_contents(id, title, display_order, phase_id))"
+          "id, name, display_order, phases:learning_phases(id, name, display_order, is_appendix, contents:learning_contents(id, title, content_type, display_order, phase_id))"
         )
     ).order("display_order");
 
@@ -201,14 +243,17 @@ export const fetchReviewListContentOrder = cache(
     const metas = new Map<number, ReviewListContentMeta>();
     const order = new Map<number, number>();
     let rank = 0;
-    for (const { themeId, themeName, content } of orderContentsAcrossThemes(
-      (data ?? []) as NestedThemeTree[]
+    for (const { themeId, themeName, content, raw } of orderContentsAcrossThemes(
+      (data ?? []) as NestedThemeTree<NestedThemeContentRow & { content_type: ContentType }>[]
     )) {
       order.set(content.id, rank);
       rank += 1;
       metas.set(content.id, {
         contentId: content.id,
-        title: content.title,
+        // A phase's video and slide usually share one title: without the type the list shows two
+        // items nobody can tell apart.
+        title: contentTitleWithType(content.title, raw.content_type),
+        contentType: raw.content_type,
         themeId,
         themeName,
         phaseId: content.phaseId,
@@ -220,27 +265,44 @@ export const fetchReviewListContentOrder = cache(
   }
 );
 
+/** Visible themes in learning order, for the review list's theme filter. */
+export function listThemesInOrder(
+  metas: ReadonlyMap<number, ReviewListContentMeta>
+): ReviewListThemeOption[] {
+  const themes: ReviewListThemeOption[] = [];
+  const seen = new Set<number>();
+  // Map iteration follows insertion order, which fetchReviewListContentOrder() fills in learning
+  // order.
+  for (const meta of metas.values()) {
+    if (seen.has(meta.themeId)) continue;
+    seen.add(meta.themeId);
+    themes.push({ themeId: meta.themeId, themeName: meta.themeName });
+  }
+  return themes;
+}
+
 export async function buildReviewListForUser(userId: number): Promise<{
-  unovercome: ReviewListItemView[];
-  overcome: ReviewListItemView[];
+  /** Every item in learning order; `reviewed` splits 要復習 / 復習済み (#623). */
+  items: ReviewListItemView[];
   orphanMemos: OrphanMemoView[];
-  freeMemos: FreeMemoView[];
-  unovercomeCount: number;
+  themes: ReviewListThemeOption[];
+  /** Every visible content's type, so memos and saved answers know what they can open (#624). */
+  contentTypes: Record<number, ContentType>;
   error: PostgrestError | null;
 }> {
-  const [reviewsResult, notesResult, contentResult] = await Promise.all([
+  const [reviewsResult, notesResult, contentResult, manualStatusSince] = await Promise.all([
     fetchReviewListSourceReviews(userId),
     fetchReviewNotes(userId),
     fetchReviewListContentOrder(),
+    fetchReviewListManualStatusSince(),
   ]);
 
   if (reviewsResult.error || notesResult.error || contentResult.error) {
     return {
-      unovercome: [],
-      overcome: [],
+      items: [],
       orphanMemos: [],
-      freeMemos: [],
-      unovercomeCount: 0,
+      themes: [],
+      contentTypes: {},
       error: reviewsResult.error ?? notesResult.error ?? contentResult.error,
     };
   }
@@ -252,7 +314,8 @@ export async function buildReviewListForUser(userId: number): Promise<{
 
   const noteByKey = new Map<string, ReviewNoteRow>();
   for (const note of notesResult.data) {
-    noteByKey.set(`${note.content_id}:${note.requirement_key ?? ""}`, note);
+    if (note.requirement_key === null) continue;
+    noteByKey.set(reviewNoteKey(note.content_id, note.requirement_key), note);
   }
 
   const visibleIds = new Set(contentResult.metas.keys());
@@ -260,7 +323,12 @@ export async function buildReviewListForUser(userId: number): Promise<{
 
   const toView = (item: DerivedReviewItem): ReviewListItemView => {
     const meta = contentResult.metas.get(item.contentId) as ReviewListContentMeta;
-    const note = noteByKey.get(`${item.contentId}:${item.requirementKey}`);
+    const note = noteByKey.get(reviewNoteKey(item.contentId, item.requirementKey));
+    const state = resolveReviewItemState(
+      item,
+      note ? { understoodAt: note.understood_at, reopenedAt: note.reopened_at } : undefined,
+      manualStatusSince
+    );
     return {
       ...item,
       contentTitle: meta.title,
@@ -268,13 +336,13 @@ export async function buildReviewListForUser(userId: number): Promise<{
       themeName: meta.themeName,
       href: meta.href,
       memo: note?.memo ?? null,
-      understoodAt: note?.understood_at ?? null,
+      reviewed: state.reviewed,
+      achieved: state.achieved,
+      flaggedAgain: state.flaggedAgain,
     };
   };
 
   const views = visibleSorted.map(toView);
-  const unovercome = views.filter((item) => !item.overcome);
-  const overcome = views.filter((item) => item.overcome);
 
   const orphanMemos: OrphanMemoView[] = [];
   for (const note of findOrphanRequirementNotes(notesResult.data, views)) {
@@ -300,51 +368,82 @@ export async function buildReviewListForUser(userId: number): Promise<{
     return a.requirementKey.localeCompare(b.requirementKey);
   });
 
-  const freeMemos: FreeMemoView[] = [];
-  for (const note of notesResult.data) {
-    if (note.requirement_key !== null) continue;
-    if (!note.memo || note.memo.trim() === "") continue;
-    const meta = contentResult.metas.get(note.content_id);
-    if (!meta) continue;
-    freeMemos.push({
-      contentId: note.content_id,
-      contentTitle: meta.title,
-      themeId: meta.themeId,
-      themeName: meta.themeName,
-      href: meta.href,
-      memo: note.memo,
-    });
-  }
-  freeMemos.sort((a, b) => {
-    const orderA = contentResult.order.get(a.contentId) ?? Number.MAX_SAFE_INTEGER;
-    const orderB = contentResult.order.get(b.contentId) ?? Number.MAX_SAFE_INTEGER;
-    return orderA - orderB;
-  });
-
   return {
-    unovercome,
-    overcome,
+    items: views,
     orphanMemos,
-    freeMemos,
-    unovercomeCount: countUnovercomeReviewItems(views),
+    themes: listThemesInOrder(contentResult.metas),
+    contentTypes: Object.fromEntries(
+      [...contentResult.metas.values()].map((meta) => [meta.contentId, meta.contentType])
+    ),
     error: null,
   };
 }
 
 /**
- * The learner's saved シンラビ answers (#569), session client + RLS (own rows only). Shown in their
- * own tab and never counted with the unovercome items (home line, weekly digest).
+ * The question 「シンラビに聞く」 prefills for one review-list item on its content page, built from
+ * the learner's own reviews of that content (the same derivation as the list). Null when the item
+ * is gone, so a stale link just opens the page. Achieved items stay askable: the learner keeps
+ * them on their list until they choose to move them (#623).
  */
+export async function buildReviewItemQuestionForContent(
+  userId: number,
+  contentId: number,
+  requirementKey: string
+): Promise<string | null> {
+  const { data, error } = await fetchReviewListSourceReviews(userId, contentId);
+  if (error) {
+    return null;
+  }
+  const item = deriveReviewListItems(data).find(
+    (candidate) => candidate.requirementKey === requirementKey
+  );
+  return item ? buildReviewItemQuestion(item) : null;
+}
+
+/**
+ * The learner's saved シンラビ answers (#569), session client + RLS (own rows only). Shown in their
+ * own tab and never counted with the review items (home line, weekly digest).
+ */
+const SAVED_CHAT_NOTE_COLUMNS = "id, content_id, question, answer, follow_ups, memo, created_at";
+
+/**
+ * The turns of one saved note for 「続けて聞く」 on its content page. Session client + RLS, and the
+ * content must match the page, so a crafted id cannot pull another content's conversation in.
+ */
+export async function fetchSavedChatTurnsForContent(
+  userId: number,
+  contentId: number,
+  noteId: number
+): Promise<SavedChatTurn[] | null> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("ai_chat_saved_notes")
+    .select("question, answer, follow_ups")
+    .eq("id", noteId)
+    .eq("user_id", userId)
+    .eq("content_id", contentId)
+    .maybeSingle();
+  if (error) {
+    console.error("続けて聞く用の保存した会話の取得エラー:", error.message);
+    return null;
+  }
+  if (!data) {
+    return null;
+  }
+  return savedChatNoteTurns({
+    question: data.question,
+    answer: data.answer,
+    followUps: parseSavedChatFollowUps(data.follow_ups),
+  });
+}
+
 export async function buildSavedChatNotesForUser(userId: number): Promise<{
   notes: SavedChatNoteView[];
   error: PostgrestError | null;
 }> {
   const supabase = await createServerSupabaseClient();
   const [{ data, error }, contentResult] = await Promise.all([
-    supabase
-      .from("ai_chat_saved_notes")
-      .select("id, content_id, question, answer, created_at")
-      .eq("user_id", userId),
+    supabase.from("ai_chat_saved_notes").select(SAVED_CHAT_NOTE_COLUMNS).eq("user_id", userId),
     fetchReviewListContentOrder(),
   ]);
   if (error || contentResult.error) {
@@ -357,4 +456,58 @@ export async function buildSavedChatNotesForUser(userId: number): Promise<{
     notes: buildSavedChatNoteViews(data ?? [], contentResult.metas, contentResult.order),
     error: null,
   };
+}
+
+const LEARNER_NOTE_COLUMNS = "id, theme_id, content_id, title, body, created_at, updated_at";
+
+/**
+ * The learner's own notes (#607) for the 「自分のメモ」 tab, plus the theme / content choices for
+ * its add dialog. Session client + RLS (own rows only).
+ */
+export async function buildLearnerNotesForUser(userId: number): Promise<{
+  notes: LearnerNoteView[];
+  targets: LearnerNoteTarget[];
+  error: PostgrestError | null;
+}> {
+  const supabase = await createServerSupabaseClient();
+  const [{ data, error }, contentResult] = await Promise.all([
+    supabase.from("learner_notes").select(LEARNER_NOTE_COLUMNS).eq("user_id", userId),
+    fetchReviewListContentOrder(),
+  ]);
+  if (error || contentResult.error) {
+    if (error) {
+      console.error("自分のメモの取得エラー:", error.message);
+    }
+    return { notes: [], targets: [], error: error ?? contentResult.error };
+  }
+  return {
+    notes: buildLearnerNoteViews(
+      data ?? [],
+      contentResult.metas,
+      contentResult.order,
+      listThemesInOrder(contentResult.metas)
+    ),
+    targets: buildLearnerNoteTargets(contentResult.metas),
+    error: null,
+  };
+}
+
+/** The learner's notes on one content, oldest first (content detail page). */
+export async function fetchLearnerNotesForContent(
+  userId: number,
+  contentId: number
+): Promise<{ data: LearnerNoteRow[]; error: PostgrestError | null }> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("learner_notes")
+    .select(LEARNER_NOTE_COLUMNS)
+    .eq("user_id", userId)
+    .eq("content_id", contentId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) {
+    console.error("自分のメモの取得エラー:", error.message);
+    return { data: [], error };
+  }
+  return { data: data ?? [], error: null };
 }
