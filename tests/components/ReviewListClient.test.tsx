@@ -235,11 +235,27 @@ describe("復習リストの画面", () => {
     expect(recordTiles().map((tile) => tile.textContent)).toEqual([
       "演習1AI指摘要復習 1シンラビ相談1要件1",
       "演習3AI指摘要復習 1要件3",
-      "記事4メモ1自分で書いたメモ",
-      "その他のメモメモ1勉強の進め方",
+      // Memo cards lead with the memo's own title, the content name above it (#638).
+      "記事4自分で書いたメモメモ1本文",
+      "勉強の進め方メモ1",
     ]);
     expect(container.textContent).not.toContain("コメント1");
     expect(recordDialog()).toBeNull();
+  });
+
+  it("メモが2件以上のカードは、先頭のメモのタイトルに「ほか N 件」を添える", async () => {
+    await render({
+      items: [],
+      savedChatNotes: null,
+      learnerNotes: {
+        notes: [ownNote(40, { title: "一つ目" }), ownNote(42, { title: "二つ目" })],
+        targets,
+        loadFailed: false,
+      },
+    });
+    expect(recordTiles().map((tile) => tile.textContent)).toEqual([
+      "記事4一つ目ほか 1 件メモ2本文",
+    ]);
   });
 
   it("カードを押すと、そのコンテンツの記録をすべてモーダルで出す", async () => {
