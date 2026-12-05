@@ -16,6 +16,7 @@ vi.mock("next/image", () => ({
 
 import { ReviewListClient } from "@/app/(authenticated)/review-list/ReviewListClient";
 import type { ReviewListItemView } from "@/app/services/api/review-list-server";
+import { openRecordCard, openRecordMenu, recordDialog } from "@/tests/helpers/review-list";
 
 const item = (
   contentId: number,
@@ -113,13 +114,7 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
   /** Opens the 「…」 menu of the entry showing `text` and picks `label`. */
   const menuAction = async (text: string, label: string) => {
-    const trigger = [...container.querySelectorAll('button[aria-label="ほかの操作"]')].find(
-      (button) => button.closest("li")?.textContent?.includes(text)
-    ) as HTMLButtonElement;
-    await act(async () => {
-      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-      trigger.click();
-    });
+    await openRecordMenu(text);
     await act(async () => buttonByText(label)?.click());
   };
   const ask = (requirement: string) => menuAction(requirement, "シンラビに聞く");
@@ -198,7 +193,8 @@ describe("復習リストの上で開くシンラビ相談 (#624)", () => {
     // The 「入ったよ」 link picks the saved answers here instead of reloading the page.
     await act(async () => buttonByText("「シンラビに聞いたこと」")?.click());
     expect(panel()).toBeNull();
-    expect(container.textContent).toContain("新しい回答");
+    await openRecordCard("新しい回答");
+    expect(recordDialog()?.textContent).toContain("新しい回答");
   });
 
   it("残していない会話があるとき、別の項目のチャットを開く前に確かめ、やめたら会話を残す", async () => {

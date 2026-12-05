@@ -22,6 +22,13 @@ import { canOpenInPlace, reviewListDetailUrl } from "@/app/lib/review-list-detai
 import type { ReviewListItemView } from "@/app/services/api/review-list-server";
 import type { ContentType } from "@/app/types";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ReviewListDetailToggle } from "./ReviewListDetailPanel";
 
@@ -452,7 +459,59 @@ export type RecordCard = {
   chats: SavedChatNoteView[];
 };
 
-export function RecordCardView({
+/** What the tile says first: the newest open flag, else the first note, else the first answer. */
+function tileSummary(card: RecordCard): string {
+  const flag = card.flags.find((item) => !item.reviewed) ?? card.flags[0];
+  if (flag) return flag.requirementName;
+  if (card.notes[0]) return card.notes[0].title;
+  return card.chats[0]?.question ?? "";
+}
+
+/** Shown on a tile and on the dialog's heading: その他 cards have no content to name. */
+export function recordCardTitle(card: RecordCard): string {
+  return card.title ?? "その他のメモ";
+}
+
+/**
+ * A small tile per content (#636): many records must not make the list long, so the tile only
+ * says what is there and opens the whole card in a dialog.
+ */
+export function RecordCardTile({ card, onOpen }: { card: RecordCard; onOpen: () => void }) {
+  const openFlags = card.flags.filter((item) => !item.reviewed).length;
+  const tags: { kind: RecordKind; count: string }[] = [];
+  if (card.flags.length > 0) {
+    tags.push({ kind: "ai", count: openFlags > 0 ? `要復習 ${openFlags}` : "理解済み" });
+  }
+  if (card.notes.length > 0) tags.push({ kind: "memo", count: String(card.notes.length) });
+  if (card.chats.length > 0) tags.push({ kind: "chat", count: String(card.chats.length) });
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-haspopup="dialog"
+        className="flex h-full w-full flex-col gap-2 rounded-lg border border-border px-3 py-2.5 text-left transition-colors hover:border-primary/50 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="line-clamp-2 text-sm font-medium">{recordCardTitle(card)}</span>
+        <span className="flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
+            <span
+              key={tag.kind}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+            >
+              <RecordTag kind={tag.kind} />
+              {tag.count}
+            </span>
+          ))}
+        </span>
+        <span className="line-clamp-1 text-xs text-muted-foreground">{tileSummary(card)}</span>
+      </button>
+    </li>
+  );
+}
+
+/** Everything recorded about one content, as the dialog opened from its tile shows it. */
+export function RecordCardBody({
   card,
   contentType,
   actions,
@@ -461,59 +520,54 @@ export function RecordCardView({
   contentType: ContentType | undefined;
   actions: ReviewListActions;
 }) {
+  const [showReviewed, setShowReviewed] = useState(false);
   const cardKey = `card:${card.key}`;
   const openFlags = card.flags.filter((item) => !item.reviewed);
+  const reviewedFlags = card.flags.filter((item) => item.reviewed);
   const latest = card.flags.length > 0 ? latestFlagged(card.flags) : null;
   const oneSubmission =
     latest !== null && card.flags.every((item) => item.flaggedReviewId === latest.flaggedReviewId);
 
   return (
-    <li className="rounded-lg border border-border px-4 pt-3 pb-1">
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        {card.title && card.href ? (
-          <Link href={card.href} className="font-medium text-primary hover:underline">
-            {card.title}
-          </Link>
-        ) : (
-          card.title && <p className="font-medium">{card.title}</p>
-        )}
+    <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {card.contentId !== null &&
+          card.href &&
+          (latest ? (
+            // Keyed by submission, not URL: marking a flag of the same submission must not close
+            // the open panel, but a newer submission must not keep showing the old one.
+            <ReviewListDetailToggle
+              key={latest.flaggedReviewId}
+              url={reviewListDetailUrl({
+                contentId: card.contentId,
+                reviewId: latest.flaggedReviewId,
+                requirementKey: latest.requirementKey,
+              })}
+              href={card.href}
+              forItem
+              submissionTitle={oneSubmission ? undefined : "いちばん新しい指摘が出たときの提出"}
+            />
+          ) : (
+            canOpenInPlace(contentType) && (
+              <ReviewListDetailToggle
+                url={reviewListDetailUrl({ contentId: card.contentId })}
+                href={card.href}
+              />
+            )
+          ))}
         {openFlags.length > 1 && (
           <button
             type="button"
             disabled={actions.pending !== null}
             onClick={() => actions.onUnderstoodAll(openFlags, cardKey)}
-            className="text-xs text-primary underline-offset-2 hover:underline disabled:opacity-50"
+            className="ml-auto text-xs text-primary underline-offset-2 hover:underline disabled:opacity-50"
           >
             指摘をまとめて理解した
           </button>
         )}
       </div>
-      {card.contentId !== null &&
-        card.href &&
-        (latest ? (
-          // Keyed by submission, not URL: marking a flag of the same submission must not close
-          // the open panel, but a newer submission must not keep showing the old one.
-          <ReviewListDetailToggle
-            key={latest.flaggedReviewId}
-            url={reviewListDetailUrl({
-              contentId: card.contentId,
-              reviewId: latest.flaggedReviewId,
-              requirementKey: latest.requirementKey,
-            })}
-            href={card.href}
-            forItem
-            submissionTitle={oneSubmission ? undefined : "いちばん新しい指摘が出たときの提出"}
-          />
-        ) : (
-          canOpenInPlace(contentType) && (
-            <ReviewListDetailToggle
-              url={reviewListDetailUrl({ contentId: card.contentId })}
-              href={card.href}
-            />
-          )
-        ))}
       <ul className="divide-y divide-border">
-        {card.flags.map((item) => (
+        {openFlags.map((item) => (
           <FlagEntry
             key={`${item.contentId}:${item.requirementKey}:${item.reviewId ?? "r"}`}
             item={item}
@@ -528,6 +582,81 @@ export function RecordCardView({
           <ChatEntry key={`chat:${note.id}`} note={note} actions={actions} />
         ))}
       </ul>
-    </li>
+      {reviewedFlags.length > 0 && (
+        <div className="border-t border-border pt-2">
+          <button
+            type="button"
+            aria-expanded={showReviewed}
+            onClick={() => setShowReviewed(!showReviewed)}
+            className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {showReviewed ? "理解した指摘をたたむ" : `理解した指摘（${reviewedFlags.length}）`}
+          </button>
+          {showReviewed && (
+            <ul className="divide-y divide-border">
+              {reviewedFlags.map((item) => (
+                <FlagEntry
+                  key={`${item.contentId}:${item.requirementKey}:${item.reviewId ?? "r"}`}
+                  item={item}
+                  cardKey={cardKey}
+                  actions={actions}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The whole card of one tile (#636). Scrolls inside so a long card fits a phone screen. */
+export function RecordCardDialog({
+  card,
+  themeName,
+  contentType,
+  actions,
+  onClose,
+}: {
+  card: RecordCard | null;
+  themeName: string;
+  contentType: ContentType | undefined;
+  actions: ReviewListActions;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open={card !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="flex max-h-[90dvh] max-w-[calc(100%-1rem)] flex-col gap-0 p-0 sm:max-w-2xl">
+        {card && (
+          <>
+            <DialogHeader className="border-b border-border px-5 pt-4 pb-3 pr-12 text-left">
+              <DialogDescription className="text-xs">{themeName}</DialogDescription>
+              <DialogTitle className="text-base">
+                {card.title && card.href ? (
+                  <Link href={card.href} className="text-primary hover:underline">
+                    {card.title}
+                  </Link>
+                ) : (
+                  recordCardTitle(card)
+                )}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="min-h-0 overflow-y-auto px-5 pt-2 pb-4">
+              <RecordCardBody
+                key={card.key}
+                card={card}
+                contentType={contentType}
+                actions={actions}
+              />
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

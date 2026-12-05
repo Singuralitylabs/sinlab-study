@@ -45,7 +45,7 @@ export default async function ReviewListPage({
     isAiChatEnabled() && (userStatus === USER_STATUS.ACTIVE || userStatus === USER_STATUS.TRIAL);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6">
       <PageTitle
         title="復習リスト"
         description="つまずいたところや覚えておきたいことを、あとで見直すための場所です。"

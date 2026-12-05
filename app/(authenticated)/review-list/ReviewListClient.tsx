@@ -42,7 +42,8 @@ import { Input } from "@/components/ui/input";
 import { ReviewListDetailCacheProvider } from "./ReviewListDetailPanel";
 import {
   type RecordCard,
-  RecordCardView,
+  RecordCardDialog,
+  RecordCardTile,
   type RecordKind,
   RecordTag,
   type ReviewListActions,
@@ -270,6 +271,7 @@ export function ReviewListClient({
     initialTab === undefined || (initialTab === "chat" && !savedChatNotes) ? "all" : initialTab
   );
   const [showReviewed, setShowReviewed] = useState(false);
+  const [openCardKey, setOpenCardKey] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [themeFilter, setThemeFilter] = useState("");
   const [openItems, setOpenItems] = useState(items);
@@ -422,6 +424,16 @@ export function ReviewListClient({
     visibleChatNotes,
     learnerNotes.targets
   );
+
+  // The dialog shows everything about its content whatever the filters (#636): it is where the
+  // learner sees the whole card. Nothing left (the last note deleted) closes it.
+  const openSection =
+    openCardKey === null
+      ? undefined
+      : buildRecordSections(openItems, ownNotes, chatNotes, learnerNotes.targets).find((section) =>
+          section.cards.some((card) => card.key === openCardKey)
+        );
+  const openCard = openSection?.cards.find((card) => card.key === openCardKey) ?? null;
 
   // What the empty state is about: nothing of the picked kind at all, or nothing matching.
   const recordsOfFilter =
@@ -670,15 +682,12 @@ export function ReviewListClient({
             {sections.map((section) => (
               <section key={section.key}>
                 <h2 className="mb-3 text-lg font-semibold">{section.themeName}</h2>
-                <ul className="space-y-4">
+                <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {section.cards.map((card) => (
-                    <RecordCardView
+                    <RecordCardTile
                       key={card.key}
                       card={card}
-                      contentType={
-                        card.contentId === null ? undefined : contentTypes[card.contentId]
-                      }
-                      actions={actions}
+                      onOpen={() => setOpenCardKey(card.key)}
                     />
                   ))}
                 </ul>
@@ -724,6 +733,24 @@ export function ReviewListClient({
           </section>
         )}
 
+        <RecordCardDialog
+          card={openCard}
+          themeName={openSection?.themeName ?? ""}
+          contentType={openCard?.contentId == null ? undefined : contentTypes[openCard.contentId]}
+          actions={{
+            ...actions,
+            // The chat sheet would open under the dialog: close it first.
+            onAsk: (item) => {
+              setOpenCardKey(null);
+              actions.onAsk(item);
+            },
+            onFollowUp: (note) => {
+              setOpenCardKey(null);
+              actions.onFollowUp(note);
+            },
+          }}
+          onClose={() => setOpenCardKey(null)}
+        />
         <LearnerNoteDialog
           open={noteDialog !== null}
           onOpenChange={(open) => {
