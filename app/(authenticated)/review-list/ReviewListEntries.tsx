@@ -10,7 +10,7 @@ import {
   Undo2,
 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { MarkdownMemoInput, MemoMarkdown } from "@/app/components/learner-notes/MarkdownMemoInput";
 import { MarkdownRenderer } from "@/app/components/MarkdownRenderer";
 import { ReviewNoteMemoField } from "@/app/components/ReviewNoteEditor";
@@ -55,6 +55,7 @@ type MenuItem = { label: string; icon: ReactNode; onSelect: () => void; disabled
 /** 「…」: the actions a record needs now and then, kept off the list itself (#632). */
 function RecordMenu({ items }: { items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
+  const picked = useRef(false);
   if (items.length === 0) return null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -73,9 +74,12 @@ function RecordMenu({ items }: { items: MenuItem[] }) {
       <PopoverContent
         align="end"
         className="w-auto p-1"
-        // Radix returns focus to the trigger on close, which would pull it away from the memo
-        // field or the chat box the picked action just focused.
-        onCloseAutoFocus={(event) => event.preventDefault()}
+        // Radix returns focus to the trigger on close. After a pick that would pull it away from
+        // the memo field or the chat box the action just focused; on Escape it is what we want.
+        onCloseAutoFocus={(event) => {
+          if (picked.current) event.preventDefault();
+          picked.current = false;
+        }}
       >
         <div className="flex flex-col">
           {items.map((item) => (
@@ -87,6 +91,7 @@ function RecordMenu({ items }: { items: MenuItem[] }) {
               className="justify-start"
               disabled={item.disabled}
               onClick={() => {
+                picked.current = true;
                 setOpen(false);
                 item.onSelect();
               }}
