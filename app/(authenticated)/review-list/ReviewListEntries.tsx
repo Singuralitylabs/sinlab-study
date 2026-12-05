@@ -37,7 +37,7 @@ export type RecordKind = "ai" | "memo" | "chat";
 export const RECORD_KIND_LABELS: Record<RecordKind, string> = {
   ai: "AI指摘",
   memo: "メモ",
-  chat: "シンラビ",
+  chat: "シンラビ相談",
 };
 
 const TAG_CLASSES: Record<RecordKind, string> = {
@@ -490,7 +490,7 @@ export function RecordCardTile({ card, onOpen }: { card: RecordCard; onOpen: () 
         type="button"
         onClick={onOpen}
         aria-haspopup="dialog"
-        className="flex h-full w-full flex-col gap-2 rounded-lg border border-border px-3 py-2.5 text-left transition-colors hover:border-primary/50 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-full w-full flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-left shadow-sm transition-colors hover:border-primary/50 hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="line-clamp-2 text-sm font-medium">{recordCardTitle(card)}</span>
         <span className="flex flex-wrap gap-1.5">
