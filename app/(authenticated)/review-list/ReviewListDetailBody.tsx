@@ -28,10 +28,12 @@ export default function ReviewListDetailBody({
   detail,
   href,
   forItem,
+  submissionTitle = "指摘されたときの提出",
 }: {
   detail: ReviewListDetail;
   href: string;
   forItem: boolean;
+  submissionTitle?: string;
 }) {
   const { body, flagged, referenceAnswer, referenceAnswerHiddenForRetry } = detail;
   if (!body && !flagged && !referenceAnswer) {
@@ -57,7 +59,7 @@ export default function ReviewListDetailBody({
       )}
       {forItem &&
         (flagged ? (
-          <Section title="指摘されたときの提出">
+          <Section title={submissionTitle}>
             {flagged.submission?.type === "code" ? (
               <SubmissionCodeBlock
                 files={flagged.submission.files}
@@ -72,7 +74,7 @@ export default function ReviewListDetailBody({
           </Section>
         ) : (
           <p className="text-sm text-muted-foreground">
-            この指摘が出たときの提出を読み込めませんでした。
+            指摘が出たときの提出を読み込めませんでした。
           </p>
         ))}
       {forItem && referenceAnswer && (

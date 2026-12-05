@@ -43,6 +43,7 @@ export function ReviewListDetailToggle({
   href,
   forItem = false,
   label = "詳しく見る",
+  submissionTitle,
 }: {
   url: string;
   /** Content page, for what cannot be shown here. */
@@ -50,6 +51,8 @@ export function ReviewListDetailToggle({
   /** An AI review item: also shows the flagged submission and the model answer. */
   forItem?: boolean;
   label?: string;
+  /** Heading over the flagged submission when the default one would not be true. */
+  submissionTitle?: string;
 }) {
   const cache = useContext(DetailCacheContext);
   const cached = cache?.get(url);
@@ -114,7 +117,12 @@ export function ReviewListDetailToggle({
               {state.message}
             </p>
           ) : (
-            <DetailBody detail={state.detail} href={href} forItem={forItem} />
+            <DetailBody
+              detail={state.detail}
+              href={href}
+              forItem={forItem}
+              submissionTitle={submissionTitle}
+            />
           )}
         </div>
       )}
