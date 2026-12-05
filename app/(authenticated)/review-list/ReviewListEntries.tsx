@@ -467,14 +467,17 @@ function tileSummary(card: RecordCard): string {
   return card.chats[0]?.question ?? "";
 }
 
-/** A memo's first written line, as a hint of what it says. */
+/** A memo's first written line, as a hint of what it says, without the Markdown marks. */
 function firstLine(text: string): string {
-  return (
-    text
-      .split("\n")
-      .map((line) => line.trim())
-      .find((line) => line !== "") ?? ""
-  );
+  for (const raw of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(raw)) continue;
+    const line = raw
+      .trim()
+      .replace(/^(#{1,6}\s+|>\s*|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)+/, "")
+      .trim();
+    if (line !== "") return line;
+  }
+  return "";
 }
 
 /** Shown on a tile and on the dialog's heading: その他 cards have no content to name. */

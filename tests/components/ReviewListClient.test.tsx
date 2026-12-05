@@ -258,6 +258,31 @@ describe("復習リストの画面", () => {
     ]);
   });
 
+  it("メモのカードの1行は、Markdown の記号を外して出す。テーマ全体のメモは「テーマ全体」を添える", async () => {
+    await render({
+      items: [],
+      savedChatNotes: null,
+      learnerNotes: {
+        notes: [
+          ownNote(40, { title: "コード", body: "```js\nconst a = 1;\n```" }),
+          ownNote(43, {
+            contentId: null,
+            contentTitle: null,
+            href: "/learn/1",
+            title: "テーマのまとめ",
+            body: "\n## - [x] 進め方",
+          }),
+        ],
+        targets,
+        loadFailed: false,
+      },
+    });
+    expect(recordTiles().map((tile) => tile.textContent)).toEqual([
+      "テーマ全体テーマのまとめメモ1進め方",
+      "記事4コードメモ1const a = 1;",
+    ]);
+  });
+
   it("カードを押すと、そのコンテンツの記録をすべてモーダルで出す", async () => {
     await render();
     await openRecordCard("演習1");
