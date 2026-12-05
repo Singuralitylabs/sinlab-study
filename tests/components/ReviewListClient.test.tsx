@@ -271,6 +271,7 @@ describe("復習リストの画面", () => {
         notes: [
           chatNote(50),
           chatNote(51, { question: "質問51\n2行目", createdAt: "2026-12-01T09:00:00Z" }),
+          chatNote(52, { question: "\n> と >= の違いは？\n2行目" }),
         ],
         loadFailed: false,
       },
@@ -282,12 +283,15 @@ describe("復習リストの画面", () => {
     });
     const tile = recordTiles()[0];
     expect(tileTexts()[0]).toBe(
-      "演習1AI指摘要復習 2メモ1シンラビ相談2AI指摘:要件1AI指摘:要件Bメモ:演習メモほか 2 件"
+      "演習1AI指摘要復習 2メモ1シンラビ相談3AI指摘:要件1AI指摘:要件Bメモ:演習メモほか 3 件"
     );
     expect(tile.querySelector("time")?.getAttribute("dateTime")).toBe("2026-12-01T09:00:00Z");
     expect(tile.querySelector("time")?.textContent).toBe(
       `${formatShortDate("2026-12-01T09:00:00Z")} 更新`
     );
+    // Chat questions are plain text: their first line keeps leading symbols.
+    await act(async () => chip("シンラビ")?.click());
+    expect(tileTexts()[0]).toContain("シンラビ相談:> と >= の違いは？");
   });
 
   it("メモのカードの1行は、Markdown の記号を外して出す。テーマ全体のメモは「テーマ全体」を添える", async () => {

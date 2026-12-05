@@ -488,7 +488,12 @@ function tileLines(card: RecordCard, skipNoteId: number | null): TileLine[] {
     ...card.chats.map((note) => ({
       key: `chat:${note.id}`,
       kind: "chat" as const,
-      text: firstLine(note.question),
+      // Questions are plain text, not Markdown: a leading "> " or "- " is part of what was asked.
+      text:
+        note.question
+          .split("\n")
+          .find((line) => line.trim() !== "")
+          ?.trim() ?? "",
     })),
   ];
 }
