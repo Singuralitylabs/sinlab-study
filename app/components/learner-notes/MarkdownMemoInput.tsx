@@ -41,7 +41,7 @@ export function MarkdownMemoInput({
     }`;
 
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <div className="flex items-center gap-1">
         <button
           type="button"

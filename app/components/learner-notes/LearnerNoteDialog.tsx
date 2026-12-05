@@ -128,7 +128,7 @@ export function LearnerNoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <form onSubmit={(event) => void submit(event)} className="grid gap-4">
+        <form onSubmit={(event) => void submit(event)} className="grid min-w-0 gap-4">
           <DialogHeader>
             <DialogTitle>{headerTitle}</DialogTitle>
             <DialogDescription>{description}</DialogDescription>
@@ -164,7 +164,7 @@ export function LearnerNoteDialog({
               required
             />
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="learner-note-body">メモ（任意）</Label>
             <MarkdownMemoInput
               id="learner-note-body"
