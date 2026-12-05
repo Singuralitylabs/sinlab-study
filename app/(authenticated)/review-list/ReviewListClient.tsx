@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, MessageCircleQuestion, RotateCcw, Search, Undo2 } from "lucide-react";
+import { Check, CheckCheck, MessageCircleQuestion, RotateCcw, Search, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { AiChatPanel } from "@/app/components/ai-chat/AiChatPanel";
@@ -79,6 +79,45 @@ function groupByTheme<T extends { themeId: number; themeName: string }>(
     }
   }
   return groups;
+}
+
+/**
+ * One card per exercise (#630): items arrive in learning order, so one content's items are
+ * adjacent. Several cards with the same 「詳しく見る」 and 「もう一度解く」 were noise.
+ */
+function groupByContent(
+  items: readonly ReviewListItemView[]
+): { contentId: number; contentTitle: string; href: string; items: ReviewListItemView[] }[] {
+  const cards: {
+    contentId: number;
+    contentTitle: string;
+    href: string;
+    items: ReviewListItemView[];
+  }[] = [];
+  for (const item of items) {
+    const last = cards[cards.length - 1];
+    if (last && last.contentId === item.contentId) {
+      last.items.push(item);
+    } else {
+      cards.push({
+        contentId: item.contentId,
+        contentTitle: item.contentTitle,
+        href: item.href,
+        items: [item],
+      });
+    }
+  }
+  return cards;
+}
+
+/** The card's 「詳しく見る」 shows the submission of its newest flag. */
+function latestFlagged(items: readonly ReviewListItemView[]): ReviewListItemView {
+  return items.reduce((latest, item) =>
+    item.flaggedAt > latest.flaggedAt ||
+    (item.flaggedAt === latest.flaggedAt && item.flaggedReviewId > latest.flaggedReviewId)
+      ? item
+      : latest
+  );
 }
 
 /** Theme filter value: "" = all, OTHER_THEME_FILTER = notes in その他, else a theme id. */
@@ -395,6 +434,27 @@ export function ReviewListClient({
     updateOpenItem(item, { reviewed: next, flaggedAgain: false });
   }
 
+  async function setUnderstoodAll(items: readonly ReviewListItemView[], cardKey: string) {
+    setPending(cardKey);
+    setError(null);
+    const results = await Promise.all(
+      items.map((item) =>
+        putReviewNote({
+          contentId: item.contentId,
+          requirementKey: item.requirementKey,
+          understood: true,
+        }).catch(() => ({ ok: false as const, error: "保存に失敗しました" }))
+      )
+    );
+    setPending(null);
+    // Saved ones move even when another failed: the server already holds them as 復習済み.
+    items.forEach((item, index) => {
+      if (results[index].ok) updateOpenItem(item, { reviewed: true, flaggedAgain: false });
+    });
+    const failed = results.find((result) => !result.ok);
+    if (failed && !failed.ok) setError(failed.error);
+  }
+
   return (
     <ReviewListDetailCacheProvider>
       <div className="space-y-4">
@@ -477,99 +537,141 @@ export function ReviewListClient({
                   <section key={group.themeId}>
                     <h2 className="mb-3 text-lg font-semibold">{group.themeName}</h2>
                     <ul className="space-y-4">
-                      {group.items.map((item) => {
-                        const key = `${item.contentId}:${item.requirementKey}`;
+                      {groupByContent(group.items).map((card) => {
+                        const cardKey = `card:${card.contentId}`;
+                        const latest = latestFlagged(card.items);
+                        const oneSubmission = card.items.every(
+                          (item) => item.flaggedReviewId === latest.flaggedReviewId
+                        );
+                        const detailUrl = reviewListDetailUrl({
+                          contentId: card.contentId,
+                          reviewId: latest.flaggedReviewId,
+                          requirementKey: latest.requirementKey,
+                        });
                         return (
                           <li
-                            key={`${key}:${item.reviewId ?? "r"}`}
+                            key={card.contentId}
                             className="space-y-3 rounded-lg border border-border p-4"
                           >
-                            <div className="min-w-0">
+                            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                               <Link
-                                href={item.href}
+                                href={card.href}
                                 className="font-medium text-primary hover:underline"
                               >
-                                {item.contentTitle}
+                                {card.contentTitle}
                               </Link>
-                              <p className="mt-1 text-sm font-medium">{item.requirementName}</p>
-                              {(item.achieved || item.flaggedAgain) && (
-                                <div className="mt-1 flex flex-wrap gap-1.5">
-                                  {item.achieved && (
-                                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
-                                      再提出で達成済み
-                                    </span>
-                                  )}
-                                  {item.flaggedAgain && (
-                                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
-                                      また指摘されました
-                                    </span>
-                                  )}
-                                </div>
-                              )}
-                              <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
-                                {item.comment}
-                              </p>
+                              <span className="text-xs text-muted-foreground">
+                                指摘 {card.items.length}件
+                              </span>
                             </div>
-                            <ReviewListDetailToggle
-                              url={reviewListDetailUrl({
-                                contentId: item.contentId,
-                                reviewId: item.flaggedReviewId,
-                                requirementKey: item.requirementKey,
-                              })}
-                              href={item.href}
-                              forItem
-                            />
-                            <>
-                              <ReviewNoteMemoField
-                                contentId={item.contentId}
-                                requirementKey={item.requirementKey}
-                                initialMemo={item.memo}
-                                onSaved={(memo) => updateOpenItem(item, { memo })}
-                              />
-                              <div className="flex flex-wrap gap-2">
-                                {segment === "open" ? (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={pending === key}
-                                    onClick={() => void setUnderstood(item, true)}
-                                  >
-                                    <Check className="size-4" />
-                                    理解した
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    disabled={pending === key}
-                                    onClick={() => void setUnderstood(item, false)}
-                                  >
-                                    <Undo2 className="size-4" />
-                                    要復習に戻す
-                                  </Button>
-                                )}
-                                <Button asChild variant="outline" size="sm">
-                                  <Link href={item.href}>
-                                    <RotateCcw className="size-4" />
-                                    もう一度解く
-                                  </Link>
+                            <div className="flex flex-wrap gap-2">
+                              <Button asChild variant="outline" size="sm">
+                                <Link href={card.href}>
+                                  <RotateCcw className="size-4" />
+                                  もう一度解く
+                                </Link>
+                              </Button>
+                              {segment === "open" && card.items.length > 1 && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={pending !== null}
+                                  onClick={() => void setUnderstoodAll(card.items, cardKey)}
+                                >
+                                  <CheckCheck className="size-4" />
+                                  まとめて理解した
                                 </Button>
-                                {canAskChat && (
-                                  // Prefilled only: nothing is sent (or counted) until the learner sends it (#614).
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => askAboutItem(item)}
+                              )}
+                            </div>
+                            {/* Keyed by submission, not URL: marking a row of the same submission
+                                must not close the open panel, but a newer submission must not
+                                keep showing the old one. */}
+                            <ReviewListDetailToggle
+                              key={latest.flaggedReviewId}
+                              url={detailUrl}
+                              href={card.href}
+                              forItem
+                              submissionTitle={
+                                oneSubmission ? undefined : "いちばん新しい指摘が出たときの提出"
+                              }
+                            />
+                            <ul className="divide-y divide-border border-t border-border">
+                              {card.items.map((item) => {
+                                const key = `${item.contentId}:${item.requirementKey}`;
+                                return (
+                                  <li
+                                    key={`${key}:${item.reviewId ?? "r"}`}
+                                    className="space-y-3 pt-3 [&:not(:last-child)]:pb-3"
                                   >
-                                    <MessageCircleQuestion className="size-4" />
-                                    シンラビに聞く
-                                  </Button>
-                                )}
-                              </div>
-                            </>
+                                    <div className="min-w-0">
+                                      <p className="text-sm font-medium">{item.requirementName}</p>
+                                      {(item.achieved || item.flaggedAgain) && (
+                                        <div className="mt-1 flex flex-wrap gap-1.5">
+                                          {item.achieved && (
+                                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200">
+                                              再提出で達成済み
+                                            </span>
+                                          )}
+                                          {item.flaggedAgain && (
+                                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                                              また指摘されました
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                      <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                                        {item.comment}
+                                      </p>
+                                    </div>
+                                    <ReviewNoteMemoField
+                                      contentId={item.contentId}
+                                      requirementKey={item.requirementKey}
+                                      initialMemo={item.memo}
+                                      onSaved={(memo) => updateOpenItem(item, { memo })}
+                                    />
+                                    <div className="flex flex-wrap gap-2">
+                                      {segment === "open" ? (
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          disabled={pending === key || pending === cardKey}
+                                          onClick={() => void setUnderstood(item, true)}
+                                        >
+                                          <Check className="size-4" />
+                                          理解した
+                                        </Button>
+                                      ) : (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          disabled={pending === key}
+                                          onClick={() => void setUnderstood(item, false)}
+                                        >
+                                          <Undo2 className="size-4" />
+                                          要復習に戻す
+                                        </Button>
+                                      )}
+                                      {canAskChat && (
+                                        // Prefilled only: nothing is sent (or counted) until the
+                                        // learner sends it (#614).
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="sm"
+                                          onClick={() => askAboutItem(item)}
+                                        >
+                                          <MessageCircleQuestion className="size-4" />
+                                          シンラビに聞く
+                                        </Button>
+                                      )}
+                                    </div>
+                                  </li>
+                                );
+                              })}
+                            </ul>
                           </li>
                         );
                       })}
