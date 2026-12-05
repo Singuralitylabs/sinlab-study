@@ -38,6 +38,7 @@ vi.mock("@google/genai", async (importOriginal) => {
 import {
   buildRubricDraftPrompt,
   buildUserPrompt,
+  classifyGeminiFailure,
   generateGradingRubricDraft,
   generateReview,
   isRateLimitError,
@@ -48,6 +49,7 @@ import {
   RUBRIC_DRAFT_SYSTEM_PROMPT,
   redactApiKey,
   resolveGeminiApiKey,
+  resolveGeminiKeyType,
   SYSTEM_PROMPT,
   toUserFacingErrorMessage,
 } from "@/app/services/api/gemini";
@@ -122,6 +124,50 @@ describe("resolveGeminiApiKey", () => {
 
     expect(resolveGeminiApiKey(USER_STATUS.REJECTED)).toBeUndefined();
     expect(resolveGeminiApiKey(null)).toBeUndefined();
+  });
+});
+
+describe("resolveGeminiKeyType", () => {
+  it("お試し用キーがあるお試しユーザーだけ trial、それ以外は member（resolveGeminiApiKey と同じ振り分け）", () => {
+    vi.stubEnv(GEMINI_API_KEY_TRIAL_ENV, TRIAL_KEY);
+    expect(resolveGeminiKeyType(USER_STATUS.TRIAL)).toBe("trial");
+    expect(resolveGeminiKeyType(USER_STATUS.ACTIVE)).toBe("member");
+    vi.stubEnv(GEMINI_API_KEY_TRIAL_ENV, "");
+    expect(resolveGeminiKeyType(USER_STATUS.TRIAL)).toBe("member");
+  });
+});
+
+describe("classifyGeminiFailure", () => {
+  const apiError = (status: number, message = "{}") => new ApiError({ message, status });
+
+  it("キーの誤りは 400 の本文か 401 で見分ける", () => {
+    const body =
+      '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}';
+    expect(classifyGeminiFailure(apiError(400, body))).toBe("api_key_invalid");
+    expect(classifyGeminiFailure(apiError(400, '{"reason":"API_KEY_INVALID"}'))).toBe(
+      "api_key_invalid"
+    );
+    expect(classifyGeminiFailure(apiError(401))).toBe("api_key_invalid");
+  });
+
+  it("402・403 は権限・支払い、429 は上限、404 はモデル、その他の 400 は不正なリクエスト", () => {
+    expect(classifyGeminiFailure(apiError(402))).toBe("permission_or_billing");
+    expect(classifyGeminiFailure(apiError(403))).toBe("permission_or_billing");
+    expect(classifyGeminiFailure(apiError(429))).toBe("quota_exceeded");
+    expect(classifyGeminiFailure(apiError(404))).toBe("model_not_found");
+    expect(classifyGeminiFailure(apiError(400, '{"message":"Invalid JSON payload"}'))).toBe(
+      "bad_request"
+    );
+  });
+
+  it("5xx は混雑、タイムアウトはタイムアウト、それ以外は不明", () => {
+    expect(classifyGeminiFailure(apiError(500))).toBe("overloaded");
+    expect(classifyGeminiFailure(apiError(503))).toBe("overloaded");
+    expect(classifyGeminiFailure(apiError(504))).toBe("overloaded");
+    expect(classifyGeminiFailure(new DOMException("aborted", "AbortError"))).toBe("timeout");
+    expect(classifyGeminiFailure(new Error("fetch failed"))).toBe("unknown");
+    expect(classifyGeminiFailure(undefined)).toBe("unknown");
+    expect(classifyGeminiFailure(apiError(409))).toBe("unknown");
   });
 });
 
@@ -836,6 +882,7 @@ describe("generateReview", () => {
 
     expect(generateContentMock).toHaveBeenCalledTimes(2);
     expect(error).toBeInstanceOf(ReviewGenerationError);
+    expect((error as ReviewGenerationError).failureKind).toBe("invalid_response");
     expect((error as ReviewGenerationError).usage).toEqual({
       promptTokens: 200,
       completionTokens: 20,
@@ -865,6 +912,27 @@ describe("generateReview", () => {
 
     expect(error).toBeInstanceOf(ReviewGenerationError);
     expect((error as ReviewGenerationError).usage.promptTokens).toBe(10);
+    expect((error as ReviewGenerationError).failureKind).toBe("unknown");
+    expect((error as ReviewGenerationError).failureStatus).toBeNull();
+  });
+
+  it("無効なキー（400）は最初のモデルで止まり、分類とステータスを ReviewGenerationError に持たせる", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    generateContentMock.mockRejectedValue(
+      new ApiError({
+        message:
+          '{"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}',
+        status: 400,
+      })
+    );
+
+    const error = await generateReview(baseParams).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ReviewGenerationError);
+    expect((error as ReviewGenerationError).failureKind).toBe("api_key_invalid");
+    expect((error as ReviewGenerationError).failureStatus).toBe(400);
+    expect((error as Error).message).not.toContain("API key");
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
   });
 
   it("再生成が 503 でリトライを使い切ったら、検証失敗の理由ではなく混雑の案内を出し、status をログに残す", async () => {
@@ -938,9 +1006,11 @@ describe("generateReview", () => {
 
     const startedAt = Date.now();
     const resultPromise = generateReview(baseParams);
-    const assertion = expect(resultPromise).rejects.toThrow(
-      "Gemini APIの利用上限に達しました。しばらく時間を置いてから再試行してください。"
-    );
+    const assertion = expect(resultPromise).rejects.toMatchObject({
+      message: "Gemini APIの利用上限に達しました。しばらく時間を置いてから再試行してください。",
+      failureKind: "quota_exceeded",
+      failureStatus: 429,
+    });
     await vi.runAllTimersAsync();
     await assertion;
     expect(generateContentMock).toHaveBeenCalledTimes(

@@ -54,7 +54,9 @@ export default async function AuthLayout({
           </Suspense>
         }
       />
-      <main className="flex-1 sm:ml-64 p-6 pt-20 sm:pt-6 print:ml-0 print:p-0">
+      {/* min-w-0: as a flex item, main would otherwise grow to fit the longest code line and
+          scroll the whole page sideways instead of the code block. */}
+      <main className="min-w-0 flex-1 sm:ml-64 p-6 pt-20 sm:pt-6 print:ml-0 print:p-0">
         {userStatus === USER_STATUS.TRIAL && <TrialBanner stripeEnabled={stripeEnabled} />}
         {children}
       </main>
