@@ -4,6 +4,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { closeRecordCard, openRecordMenu, recordDialog } from "@/tests/helpers/review-list";
 
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -45,15 +46,7 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
 
   const buttonByText = (text: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
-  const openMenu = async (text: string) => {
-    const trigger = [...container.querySelectorAll('button[aria-label="ほかの操作"]')].find(
-      (button) => button.closest("li")?.textContent?.includes(text)
-    ) as HTMLButtonElement;
-    await act(async () => {
-      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-      trigger.click();
-    });
-  };
+  const openMenu = openRecordMenu;
   const chatChip = () =>
     [...container.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) =>
       b.textContent?.includes("シンラビ")
@@ -87,11 +80,12 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     await act(async () => {
       for (const resolve of resolvers) resolve();
     });
-    expect(container.textContent).not.toContain("質問1");
-    expect(container.textContent).not.toContain("質問2");
-    expect(container.textContent).toContain("質問3");
+    expect(document.body.textContent).not.toContain("質問1");
+    expect(document.body.textContent).not.toContain("質問2");
+    expect(recordDialog()?.textContent).toContain("質問3");
     expect(chatChip()?.textContent).toContain("1");
 
+    await closeRecordCard();
     await act(async () => buttonByText("すべて")?.click());
     await act(async () => chatChip()?.click());
     expect(container.textContent).not.toContain("質問1");
@@ -120,15 +114,15 @@ describe("復習リストの「シンラビに聞いたこと」", () => {
     await openMenu("質問1");
     expect(buttonByText("続けて聞く")).toBeDefined();
     await act(async () => buttonByText("メモを書く")?.click());
-    const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
       setter?.call(textarea, "for で回す");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => buttonByText("保存する")?.click());
-    expect(container.textContent).toContain("for で回す");
-    expect(container.querySelector("textarea")).toBeNull();
+    expect(recordDialog()?.textContent).toContain("for で回す");
+    expect(document.querySelector("textarea")).toBeNull();
     await openMenu("質問1");
     expect(buttonByText("メモを直す")).toBeDefined();
   });

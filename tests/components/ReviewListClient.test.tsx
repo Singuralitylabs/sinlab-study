@@ -21,6 +21,14 @@ import {
 import type { SavedChatNoteView } from "@/app/lib/ai-chat-saved-notes";
 import type { LearnerNoteTarget, LearnerNoteView } from "@/app/lib/learner-notes";
 import type { ReviewListItemView } from "@/app/services/api/review-list-server";
+import {
+  buttonByExactText,
+  closeRecordCard,
+  openRecordCard,
+  openRecordMenu,
+  recordDialog,
+  recordTiles,
+} from "@/tests/helpers/review-list";
 
 const item = (
   contentId: number,
@@ -159,17 +167,12 @@ describe("復習リストの画面", () => {
     ) as HTMLButtonElement | undefined;
   /** Opens the 「…」 menu of the entry showing `text` and picks `label`. */
   const menuAction = async (text: string, label: string) => {
-    const trigger = [...container.querySelectorAll('button[aria-label="ほかの操作"]')].find(
-      (button) => button.closest("li")?.textContent?.includes(text)
-    ) as HTMLButtonElement;
-    await act(async () => {
-      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-      trigger.click();
-    });
+    await openRecordMenu(text);
     await act(async () => buttonByText(label)?.click());
   };
+  const dialogText = () => recordDialog()?.textContent ?? "";
   const waitForText = async (text: string) => {
-    for (let i = 0; i < 20 && !container.textContent?.includes(text); i += 1) {
+    for (let i = 0; i < 20 && !dialogText().includes(text); i += 1) {
       await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
     }
   };
@@ -223,19 +226,38 @@ describe("復習リストの画面", () => {
     });
   };
 
-  it("3種類の記録を1つの一覧に、色付きのタグで並べる。タブはない", async () => {
+  it("3種類の記録を1つの一覧に、小さいカードで並べる。タブはない", async () => {
     await render();
     expect(container.querySelector('[role="tablist"]')).toBeNull();
-    const card1 = [...container.querySelectorAll("li")].find((li) =>
-      li.querySelector('a[href="/learn/1/1/1"]')
-    );
-    expect(card1?.textContent).toContain("AI指摘");
-    expect(card1?.textContent).toContain("要件1");
-    expect(card1?.textContent).toContain("シンラビ");
-    expect(card1?.textContent).toContain("Q. 質問50");
-    expect(container.textContent).toContain("自分で書いたメモ");
     const headings = [...container.querySelectorAll("h2")].map((h) => h.textContent);
     expect(headings).toEqual(["テーマ1", "その他"]);
+    // Tiles: name, a count per kind and the first record only.
+    expect(recordTiles().map((tile) => tile.textContent)).toEqual([
+      "演習1AI指摘要復習 1シンラビ1要件1",
+      "演習3AI指摘要復習 1要件3",
+      "記事4メモ1自分で書いたメモ",
+      "その他のメモメモ1勉強の進め方",
+    ]);
+    expect(container.textContent).not.toContain("コメント1");
+    expect(recordDialog()).toBeNull();
+  });
+
+  it("カードを押すと、そのコンテンツの記録をすべてモーダルで出す", async () => {
+    await render();
+    await openRecordCard("演習1");
+    const dialog = recordDialog();
+    expect(dialog?.querySelector('a[href="/learn/1/1/1"]')?.textContent).toBe("演習1");
+    expect(dialog?.textContent).toContain("テーマ1");
+    expect(dialog?.textContent).toContain("コメント1");
+    expect(dialog?.textContent).toContain("Q. 質問50");
+    await closeRecordCard();
+    expect(recordDialog()).toBeNull();
+
+    // The filters narrow the tiles, not the dialog: it is where the whole card is.
+    await act(async () => chip("シンラビ")?.click());
+    expect(recordTiles().map((tile) => tile.textContent)).toEqual(["演習1シンラビ1質問50"]);
+    await openRecordCard("演習1");
+    expect(dialogText()).toContain("コメント1");
   });
 
   it("種類のチップで絞り込め、?tab で開ける。AI指摘の数は要復習だけ", async () => {
@@ -258,21 +280,30 @@ describe("復習リストの画面", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
     await render();
     expect(container.textContent).not.toContain("要件2");
-    expect(container.textContent).toContain("再提出で達成済み");
+    await openRecordCard("要件3");
+    expect(dialogText()).toContain("再提出で達成済み");
+    await closeRecordCard();
 
-    await act(async () => buttonByText("理解した")?.click());
-    expect(container.textContent).not.toContain("要件1");
+    await openRecordCard("要件1");
+    await act(async () => buttonByExactText("理解した")?.click());
+    // Still in the dialog, folded, so it can be undone there.
+    expect(dialogText()).toContain("理解した指摘（1）");
+    expect(dialogText()).not.toContain("コメント1");
     expect(chip("AI指摘")?.textContent).toContain("要復習 1");
+    await closeRecordCard();
+    expect(recordTiles()[0].textContent).toBe("演習1シンラビ1質問50");
 
     const toggle = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
     expect(toggle.parentElement?.textContent).toContain("理解した指摘も表示（2）");
     await act(async () => toggle.click());
-    expect(container.textContent).toContain("要件2");
-    expect(container.textContent).toContain("また指摘されました");
+    expect(recordTiles().map((tile) => tile.textContent)).toContain("演習2AI指摘理解済み要件2");
 
-    const back = buttons().filter((b) => b.textContent?.includes("要復習に戻す"));
-    await act(async () => back[back.length - 1].click());
-    expect(container.textContent).not.toContain("また指摘されました");
+    await openRecordCard("演習2");
+    await act(async () => buttonByText("理解した指摘（1）")?.click());
+    expect(dialogText()).toContain("また指摘されました");
+    await act(async () => buttonByText("要復習に戻す")?.click());
+    expect(dialogText()).not.toContain("理解した指摘");
+    expect(dialogText()).toContain("コメント2");
     expect(chip("AI指摘")?.textContent).toContain("要復習 2");
   });
 
@@ -283,7 +314,8 @@ describe("復習リストの画面", () => {
       learnerNotes: { notes: [], targets, loadFailed: false },
       savedChatNotes: null,
     });
-    await act(async () => buttonByText("理解した")?.click());
+    await openRecordCard("要件1");
+    await act(async () => buttonByExactText("理解した")?.click());
     expect(container.textContent).toContain("要復習の指摘はありません");
     expect(container.textContent).not.toContain("まだ空です");
   });
@@ -294,23 +326,30 @@ describe("復習リストの画面", () => {
       vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: "保存に失敗しました" }) })
     );
     await render();
-    await act(async () => buttonByText("理解した")?.click());
-    expect(container.textContent).toContain("要件1");
-    expect(container.textContent).toContain("保存に失敗しました");
+    await openRecordCard("要件1");
+    await act(async () => buttonByExactText("理解した")?.click());
+    expect(dialogText()).toContain("コメント1");
+    // The list is behind the overlay: the dialog must say it.
+    expect(recordDialog()?.querySelector('[role="alert"]')?.textContent).toBe("保存に失敗しました");
+    // Another card does not inherit the failure.
+    await closeRecordCard();
+    await openRecordCard("演習3");
+    expect(recordDialog()?.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("一言メモと「シンラビに聞く」は「…」から。メモは書いたときだけ表示する", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
     await render({ canAskChat: false });
-    expect(container.querySelector("textarea")).toBeNull();
+    await openRecordCard("要件1");
+    expect(document.querySelector("textarea")).toBeNull();
     expect(buttonByText("シンラビに聞く")).toBeUndefined();
 
     await menuAction("要件1", "メモを書く");
-    const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+    const textarea = document.querySelector("textarea") as HTMLTextAreaElement;
     await typeInto(textarea, "for を見直す");
     await act(async () => buttonByText("完了")?.click());
-    expect(container.querySelector("textarea")).toBeNull();
-    expect(container.textContent).toContain("for を見直す");
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(dialogText()).toContain("for を見直す");
   });
 
   it("検索とテーマの絞り込みは、記録が10件以上のときだけ出す", async () => {
@@ -343,8 +382,53 @@ describe("復習リストの画面", () => {
     await render();
     expect(chip("メモ")?.textContent).toContain("2");
     await menuAction("自分で書いたメモ", "削除");
-    expect(container.textContent).not.toContain("自分で書いたメモ");
+    expect(document.body.textContent).not.toContain("自分で書いたメモ");
     expect(chip("メモ")?.textContent).toContain("1");
+    // Nothing left on that content: the dialog closes with it, and stays closed when a new
+    // record of the same card comes back.
+    expect(recordDialog()).toBeNull();
+  });
+
+  it("最後の記録を消して閉じたモーダルは、同じカードに記録が戻っても勝手に開かない", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === "POST"
+          ? {
+              ok: true,
+              json: async () => ({
+                note: {
+                  id: 60,
+                  theme_id: null,
+                  content_id: null,
+                  title: "新しいメモ",
+                  body: "",
+                  created_at: "2026-12-05T00:00:00Z",
+                  updated_at: "2026-12-05T00:00:00Z",
+                },
+              }),
+            }
+          : { ok: true, json: async () => ({}) }
+      )
+    );
+    await render({ items: [], savedChatNotes: null });
+    await menuAction("勉強の進め方", "削除");
+    expect(recordDialog()).toBeNull();
+
+    await act(async () => buttonByText("メモを追加")?.click());
+    const select = document.querySelector<HTMLSelectElement>("#learner-note-theme");
+    await act(async () => {
+      if (select) select.value = "other";
+      select?.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await typeInto(document.querySelector("#learner-note-title") as HTMLInputElement, "新しいメモ");
+    await act(async () =>
+      document
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+    );
+    expect(recordTiles().some((tile) => tile.textContent?.includes("新しいメモ"))).toBe(true);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("「開く」は押したときに初めて取り、いちばん新しい指摘の提出・模範回答・もう一度解くを出す", async () => {
@@ -364,6 +448,7 @@ describe("復習リストの画面", () => {
         }),
       ],
     });
+    await openRecordCard("演習1");
     expect(fetchMock).not.toHaveBeenCalled();
     const openButtons = buttons().filter((b) => b.textContent === "開く");
     await act(async () => openButtons[0].click());
@@ -371,13 +456,14 @@ describe("復習リストの画面", () => {
       "/api/review-list/detail?contentId=1&reviewId=8&key=k1"
     );
     await waitForText("模範の答え");
-    expect(container.textContent).toContain("課題の本文");
-    expect(container.textContent).toContain("いちばん新しい指摘が出たときの提出");
-    expect(container.querySelector('a[href="/learn/1/1/1"]')?.textContent).toBeDefined();
+    expect(dialogText()).toContain("課題の本文");
+    expect(dialogText()).toContain("いちばん新しい指摘が出たときの提出");
     expect(buttons().some((b) => b.textContent === "もう一度解く")).toBe(false);
-    expect([...container.querySelectorAll("a")].some((a) => a.textContent === "もう一度解く")).toBe(
-      true
-    );
+    expect(
+      [...(recordDialog()?.querySelectorAll("a") ?? [])].some(
+        (a) => a.textContent === "もう一度解く"
+      )
+    ).toBe(true);
 
     await act(async () => buttonByText("閉じる")?.click());
     await act(async () =>
@@ -394,20 +480,25 @@ describe("復習リストの画面", () => {
       vi.fn().mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: "x" }) })
     );
     await render({ items: [item(1, 1)] });
+    await openRecordCard("演習1");
     await act(async () =>
       buttons()
         .filter((b) => b.textContent === "開く")[0]
         .click()
     );
-    expect(container.textContent).toContain("このコンテンツは今は見られません。");
+    await waitForText("このコンテンツは今は見られません。");
+    expect(dialogText()).toContain("このコンテンツは今は見られません。");
   });
 
   it("指摘のないカードは、記事・演習・スライドだけ「開く」を出す。動画には出さない", async () => {
     await render({ items: [], savedChatNotes: null });
+    await openRecordCard("記事4");
     expect(buttons().some((b) => b.textContent === "開く")).toBe(true);
+    await closeRecordCard();
     await act(async () => root.unmount());
     root = createRoot(container);
     await render({ items: [], savedChatNotes: null, contentTypes: { 4: "video" } });
+    await openRecordCard("記事4");
     expect(buttons().some((b) => b.textContent === "開く")).toBe(false);
   });
 
@@ -421,6 +512,7 @@ describe("復習リストの画面", () => {
     await render({
       items: [item(1, 1, { requirementKey: "k0" }), item(1, 1, { requirementKey: "k1" })],
     });
+    await openRecordCard("演習1");
     await act(async () =>
       buttons()
         .filter((b) => b.textContent === "開く")[0]
@@ -433,7 +525,7 @@ describe("復習リストの画面", () => {
         .click()
     );
     expect(chip("AI指摘")?.textContent).toContain("要復習 1");
-    expect(container.textContent).toContain("課題の本文");
+    expect(dialogText()).toContain("課題の本文");
     const detailCalls = fetchMock.mock.calls.filter(([url]) =>
       String(url).startsWith("/api/review-list/detail")
     );
@@ -449,10 +541,11 @@ describe("復習リストの画面", () => {
     await render({
       items: [item(1, 1, { requirementKey: "k0" }), item(1, 1, { requirementKey: "k1" })],
     });
+    await openRecordCard("演習1");
     await act(async () => buttonByText("指摘をまとめて理解した")?.click());
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(chip("AI指摘")?.textContent).toContain("要復習 1");
-    expect(container.textContent).toContain("保存に失敗しました");
+    expect(dialogText()).toContain("保存に失敗しました");
     expect(buttonByText("指摘をまとめて理解した")).toBeUndefined();
   });
 
@@ -464,11 +557,12 @@ describe("復習リストの画面", () => {
         loadFailed: false,
       },
     });
-    expect(container.textContent).toContain("会話（2往復）");
-    expect(container.textContent).not.toContain("追加の回答");
+    await openRecordCard("演習1");
+    expect(dialogText()).toContain("会話（2往復）");
+    expect(dialogText()).not.toContain("追加の回答");
     await act(async () => buttonByText("やり取りをすべて見る")?.click());
-    expect(container.textContent).toContain("追加の質問");
-    expect(container.textContent).toContain("追加の回答");
+    expect(dialogText()).toContain("追加の質問");
+    expect(dialogText()).toContain("追加の回答");
   });
 
   it("使い方は押したときだけ開く。空のときは増やし方を出す", async () => {
