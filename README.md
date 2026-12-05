@@ -54,7 +54,7 @@ CLOUDFLARE_STREAM_CUSTOMER_CODE=<任意。Cloudflare Stream の再生URL custome
 CLOUDFLARE_STREAM_SIGNING_KEY_ID=<任意。Stream 署名鍵の result.id>
 CLOUDFLARE_STREAM_SIGNING_KEY_PEM=<任意。Stream 署名鍵の result.pem（API が返す Base64 の1行をそのまま）。サーバー側のみ・NEXT_PUBLIC_ を付けない。3つのどれかが欠けると Stream 動画は再生できない>
 GEMINI_API_KEY_TRIAL=<任意。お試しユーザー用・無料ティア。未設定時は GEMINI_API_KEY にフォールバック>
-SLACK_NOTIFICATION_WEBHOOK_URL=<任意。初回ログイン承認依頼・Stripe支払い失敗・フィードバックのSlack通知。未設定時は通知をスキップ>
+SLACK_NOTIFICATION_WEBHOOK_URL=<任意。初回ログイン承認依頼・Stripe支払い失敗・フィードバック・AI機能の失敗のSlack通知。未設定時は通知をスキップ>
 FEEDBACK_ENABLED=<フィードバック機能の有効化。"true" 以外はフェイルクローズで無効>
 AI_CHAT_ENABLED=<シンラビに相談（AIチャット）の有効化。"true" 以外はフェイルクローズで無効。お試しユーザーも GEMINI_API_KEY を使う（GEMINI_API_KEY_TRIAL は使わない）>
 RESEND_API_KEY=<任意。受講生向けメール通知（Resend）の API キー。未設定時はメール送信をスキップ>
@@ -121,7 +121,7 @@ Claude Code で Supabase MCP サーバーを使う場合、**必ず read-only �
 
 ## 定期メール（Vercel Cron）の運用
 
-`vercel.json` の `crons` で、毎日 UTC 23 時台（JST 8 時台）に `GET /api/cron/email-digest` を呼び、週次進捗・未学習リマインド・お試しユーザー向け案内を送る（仕様は `docs/specification.md` 10.7〜10.9節）。Cron は Production デプロイでのみ動き、Preview・ローカルでは動かないため、動作確認は `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/email-digest` で手動実行する。環境変数（`RESEND_API_KEY` / `EMAIL_FROM_ADDRESS` / `CRON_SECRET` / `EMAIL_UNSUBSCRIBE_SECRET`）を設定しても、受講生向けメールは `/admin/emails` の全体の送信スイッチ（`email_settings.sending_enabled`。既定は無効）を有効にするまで一通も送られない。本番で有効にするのは、利用規約の改定（案内メールの送信に関する条項）後（手順は `docs/specification.md` 10.9節）。
+`vercel.json` の `crons` で、毎日 UTC 23 時台（JST 8 時台）に `GET /api/cron/email-digest` を呼び、週次進捗・未学習リマインド・お試しユーザー向け案内を送る（仕様は `docs/specification.md` 10.7〜10.9節）。同じ時間帯に `GET /api/cron/ai-failure-summary` を呼び、前日の AI機能の失敗件数を Slack に送る（9.5.3節。手動実行も同じく `CRON_SECRET` 付きの `curl`）。Cron は Production デプロイでのみ動き、Preview・ローカルでは動かないため、動作確認は `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/email-digest` で手動実行する。環境変数（`RESEND_API_KEY` / `EMAIL_FROM_ADDRESS` / `CRON_SECRET` / `EMAIL_UNSUBSCRIBE_SECRET`）を設定しても、受講生向けメールは `/admin/emails` の全体の送信スイッチ（`email_settings.sending_enabled`。既定は無効）を有効にするまで一通も送られない。本番で有効にするのは、利用規約の改定（案内メールの送信に関する条項）後（手順は `docs/specification.md` 10.9節）。
 
 ## Vercel Web Analytics
 
