@@ -11,6 +11,7 @@ import {
 import { HtmlPreviewNoSSR } from "@/app/components/HtmlPreviewNoSSR";
 import { LockedCodeFilesEditor } from "@/app/components/LockedCodeFilesEditor";
 import { ThemeCompletionDialog } from "@/app/components/ThemeCompletionDialog";
+import { CONTENT_PROSE_WIDTH_CLASS } from "@/app/constants/content-layout";
 import { buildReviewNotice } from "@/app/lib/ai-review-response";
 import {
   parseThemeCompletionNotice,
@@ -425,21 +426,26 @@ export function SubmissionForm({
         </Alert>
       )}
 
-      {!isRetrying && !pageShowsThisReview && (
-        <AIReviewDisplayNoSSR
-          review={aiReview}
-          isLoading={isReviewLoading}
-          defaultExpanded={true}
-          contentId={showReviewListNotes ? contentId : undefined}
-          codeFiles={reviewedFiles}
-          onRetry={
-            lastSubmissionId && aiReview?.status === "failed"
-              ? () => {
-                  requestAIReview(lastSubmissionId, { submissionJustSaved: false });
-                }
-              : undefined
-          }
-        />
+      {/* The wrapper only exists with something to show: an empty div would still take a
+          space-y gap under the form. */}
+      {!isRetrying && !pageShowsThisReview && (aiReview || isReviewLoading) && (
+        // Same width as the review the page draws after refresh, so the card does not jump.
+        <div className={CONTENT_PROSE_WIDTH_CLASS}>
+          <AIReviewDisplayNoSSR
+            review={aiReview}
+            isLoading={isReviewLoading}
+            defaultExpanded={true}
+            contentId={showReviewListNotes ? contentId : undefined}
+            codeFiles={reviewedFiles}
+            onRetry={
+              lastSubmissionId && aiReview?.status === "failed"
+                ? () => {
+                    requestAIReview(lastSubmissionId, { submissionJustSaved: false });
+                  }
+                : undefined
+            }
+          />
+        </div>
       )}
     </div>
   );
