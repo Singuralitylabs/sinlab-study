@@ -163,7 +163,7 @@ GEMINI_MODEL_CHECK_API_KEY=... bun scripts/gemini-model-check.ts --json
 
 ## LP の週次 GA レポート（GitHub Actions）
 
-`.github/workflows/ga-weekly-report.yml` が毎週月曜 9:00（JST）に、LP（`https://sinlab.future-tech-association.org/sinlab-study/`。GitLab で管理）の GA4 データを先週（月〜日）と前の週で比べ、Gemini の短い所見を付けて Slack に送る（#645）。LP のリポジトリには触らず、GA4 Data API から読むだけ。測定 ID は WordPress 本体と共通のため、`pagePath` が `/sinlab-study` で始まるページに絞って集計する。
+`.github/workflows/ga-weekly-report.yml` が毎週火曜 9:00（JST）に、LP（`https://sinlab.future-tech-association.org/sinlab-study/`。GitLab で管理）の GA4 データを先週（月〜日）と前の週で比べ（GA4 は 1 日分の確定に 24〜48 時間かかるため、月曜ではなく火曜に動かす）、Gemini の短い所見を付けて Slack に送る（#645）。LP のリポジトリには触らず、GA4 Data API から読むだけ。測定 ID は WordPress 本体と共通のため、`pagePath` が `/sinlab-study` で始まるページに絞って集計する。
 
 | 種類 | 名前 | 内容 |
 |:--|:--|:--|
@@ -175,10 +175,12 @@ GEMINI_MODEL_CHECK_API_KEY=... bun scripts/gemini-model-check.ts --json
 
 初回の設定:
 
-1. Google Cloud のプロジェクトで **Google Analytics Data API** を有効にし、サービスアカウントを作って JSON 鍵を発行する（組織のポリシーで鍵を作れない場合は、Workload Identity 連携で取ったトークンを `GA_ACCESS_TOKEN` として渡せばスクリプトはそちらを使う）。
+1. Google Cloud のプロジェクトで **Google Analytics Data API** を有効にし、サービスアカウントを作って JSON 鍵を発行する（Actions では JSON 鍵が前提。スクリプトは環境変数 `GA_ACCESS_TOKEN` があればそちらを使うが、これは手元で実行するとき用。Actions で Workload Identity 連携を使うなら、ワークフローに認証ステップと `permissions: id-token: write` を足す必要がある）。
 2. GA4 の「管理 → プロパティのアクセス管理」で、サービスアカウントのメールアドレスを **閲覧者** として追加する。プロパティ ID は「管理 → プロパティの詳細」にある。
 3. Slack で Incoming Webhook を作り、上の Secret を GitHub の「Settings → Secrets and variables → Actions」に登録する。
-4. Actions の「GA Weekly Report」を `workflow_dispatch` で実行し（最初は `dry_run` にするとジョブサマリーにだけ出る）、内容を確かめる。
+4. Actions の「GA Weekly Report」を `workflow_dispatch` で実行し、Slack に届くことを確かめる。
+
+このリポジトリは公開なので、集計値は Actions のログ・ジョブサマリーに出さず Slack にだけ送る（`--dry-run` は手元専用）。
 
 失敗したときは Slack に「作れなかった」とだけ送り、原因は Actions のログに出る（鍵・トークン・Webhook URL はログに出さない）。
 

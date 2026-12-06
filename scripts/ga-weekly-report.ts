@@ -1,5 +1,5 @@
 import { createSign } from "node:crypto";
-import { appendFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { GoogleGenAI } from "@google/genai";
 import { GEMINI_MODEL_CONFIGS } from "../app/constants/gemini";
 
@@ -35,6 +35,7 @@ export const LP_EVENTS: readonly { name: string; label: string; isCta: boolean }
   { name: "course_topics_open", label: "講座の内容を開く", isCta: false },
   { name: "contact_form_submit_success", label: "お問い合わせ送信", isCta: false },
   { name: "sinlab_link_click", label: "シンラボへのリンク", isCta: false },
+  { name: "legal_link_click", label: "規約・プライバシーのリンク", isCta: false },
 ];
 
 export type Period = { startDate: string; endDate: string };
@@ -92,9 +93,9 @@ function parseIsoDate(value: string): number {
 }
 
 /**
- * Last full Monday–Sunday week in JST and the week before it. A run on Monday reports the week
- * that ended the day before; a run mid-week still reports the last *complete* week, so a manual
- * re-run never shows a partial week. `endDate` (a Sunday) overrides "now" for back-fills.
+ * Last full Monday–Sunday week in JST and the week before it. Any run from Monday on reports the
+ * week that ended on the latest Sunday, so the Tuesday schedule and manual re-runs never show a
+ * partial week. `endDate` (a Sunday) overrides "now" for back-fills.
  */
 export function computeReportPeriods(now: Date, endDate?: string): ReportPeriods {
   let currentEnd: number;
@@ -714,12 +715,8 @@ async function main(): Promise<void> {
 
   const report = parseReports(responses, periods, pathPrefix);
   const summary = await generateSummary(report, env.GA_REPORT_GEMINI_API_KEY);
-  const markdown = buildMarkdown(report, summary);
-
-  if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${markdown}\n`);
-
   if (options.dryRun) {
-    console.log(markdown);
+    console.log(buildMarkdown(report, summary));
     console.log(JSON.stringify(buildSlackPayload(report, summary), null, 2));
     return;
   }

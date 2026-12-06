@@ -4,18 +4,15 @@ name: GA Weekly Report
 # GA4 Data API and posts to Slack, so nothing here touches the LP or the app.
 on:
   schedule:
-    # Monday 09:00 JST (Monday 00:00 UTC). GA4 finishes processing the previous day within hours.
-    - cron: "0 0 * * 1"
+    # Tuesday 09:00 JST (Tuesday 00:00 UTC). GA4 takes 24-48h to finalize a day, so a Monday run
+    # would undercount Sunday every week and bias the week-over-week change downward.
+    - cron: "0 0 * * 2"
   workflow_dispatch:
     inputs:
       end_date:
         description: "集計する週の日曜日（YYYY-MM-DD）。空なら直近の月〜日"
         required: false
         default: ""
-      dry_run:
-        description: "Slack に送らず、ジョブサマリーにだけ出す"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -49,12 +46,12 @@ jobs:
           GA_LP_PATH_PREFIX: ${{ vars.GA_LP_PATH_PREFIX }}
           # Inputs go through env, not ${{ }} in the script, so a crafted value cannot inject shell.
           END_DATE: ${{ inputs.end_date }}
-          DRY_RUN: ${{ inputs.dry_run }}
+        # No --dry-run / job summary here: this repo is public, so anything printed to the log or
+        # summary (sources, page counts) would be readable by anyone. The numbers go to Slack only.
         run: |
           set -euo pipefail
           ARGS=()
           if [ -n "${END_DATE:-}" ]; then ARGS+=(--end "$END_DATE"); fi
-          if [ "${DRY_RUN:-false}" = "true" ]; then ARGS+=(--dry-run); fi
           bun scripts/ga-weekly-report.ts "${ARGS[@]}"
 
       # Tell the channel the report is missing so silence is not read as "no traffic". Details stay
