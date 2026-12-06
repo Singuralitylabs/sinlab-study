@@ -7,6 +7,7 @@ import {
   buildReportRequests,
   buildSignedJwt,
   buildSlackPayload,
+  buildSummaryPrompt,
   computeReportPeriods,
   ctaClicks,
   ctaRate,
@@ -14,6 +15,7 @@ import {
   formatChange,
   type GaReportResponse,
   LP_EVENTS,
+  mayBeIncomplete,
   parseArgs,
   parseReports,
   parseServiceAccountKey,
@@ -64,6 +66,27 @@ describe("computeReportPeriods", () => {
     expect(() => computeReportPeriods(new Date(), "2026-11-15")).toThrow("土曜日");
     expect(() => computeReportPeriods(new Date(), "2026-02-30")).toThrow("存在しない");
     expect(() => computeReportPeriods(new Date(), "11/15")).toThrow("YYYY-MM-DD");
+  });
+});
+
+describe("mayBeIncomplete", () => {
+  const scheduled = computeReportPeriods(new Date("2026-12-05T23:00:00Z"));
+
+  it("flags the scheduled Sunday run and the day after, but not later or back-filled weeks", () => {
+    expect(mayBeIncomplete(scheduled, new Date("2026-12-05T23:00:00Z"))).toBe(true); // Sun
+    expect(mayBeIncomplete(scheduled, new Date("2026-12-07T03:00:00Z"))).toBe(true); // Mon
+    expect(mayBeIncomplete(scheduled, new Date("2026-12-08T03:00:00Z"))).toBe(false); // Tue
+    expect(mayBeIncomplete(computeReportPeriods(new Date(), "2026-11-14"), new Date())).toBe(false);
+  });
+
+  it("adds the caveat to Slack, Markdown, and the Gemini prompt only when flagged", () => {
+    const flagged = { ...report, mayBeIncomplete: true };
+    expect(JSON.stringify(buildSlackPayload(flagged, null))).toContain("確定前");
+    expect(buildMarkdown(flagged, null)).toContain("確定前");
+    expect(buildSummaryPrompt(flagged)).toContain("確定前");
+    expect(JSON.stringify(buildSlackPayload(report, null))).not.toContain("確定前");
+    expect(buildMarkdown(report, null)).not.toContain("確定前");
+    expect(buildSummaryPrompt(report)).not.toContain("確定前");
   });
 });
 

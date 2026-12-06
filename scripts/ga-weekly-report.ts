@@ -59,7 +59,20 @@ export type WeeklyReport = {
   pages: BreakdownRow[];
   devices: BreakdownRow[];
   events: BreakdownRow[];
+  /** Current week ends within GA4's 48h finalization window; set by the caller from "now". */
+  mayBeIncomplete?: boolean;
 };
+
+const INCOMPLETE_NOTE = "直近 1〜2 日は GA4 の集計が確定前で、少なめに出ることがあります";
+
+/**
+ * True when the current week ended less than 2 full days before today (JST). Only then is the
+ * "may run low" note shown, so back-filled or mid-week runs do not carry a stale caveat.
+ */
+export function mayBeIncomplete(periods: ReportPeriods, now: Date): boolean {
+  const jstToday = Math.floor((now.getTime() + JST_OFFSET_MS) / DAY_MS) * DAY_MS;
+  return jstToday - parseIsoDate(periods.current.endDate) <= 2 * DAY_MS;
+}
 
 type GaRow = {
   dimensionValues?: { value?: string }[];
@@ -508,7 +521,7 @@ export function buildSlackPayload(report: WeeklyReport, summary: string | null) 
       elements: [
         {
           type: "mrkdwn",
-          text: `前週 ${periodLabel(previous)} と比較 ・ 対象: ${escapeSlack(report.pathPrefix)} 以下 ・ 登録ボタン = ${ctaNames.join(" / ")} ・ 直近 1〜2 日は GA4 の集計が確定前で、少なめに出ることがあります`,
+          text: `前週 ${periodLabel(previous)} と比較 ・ 対象: ${escapeSlack(report.pathPrefix)} 以下 ・ 登録ボタン = ${ctaNames.join(" / ")}${report.mayBeIncomplete ? ` ・ ${INCOMPLETE_NOTE}` : ""}`,
         },
       ],
     },
@@ -559,7 +572,7 @@ export function buildMarkdown(report: WeeklyReport, summary: string | null): str
   return [
     `# Sinlab Study LP 週次レポート（${current.startDate} 〜 ${current.endDate}）`,
     "",
-    `前週（${previous.startDate} 〜 ${previous.endDate}）と比較。対象: \`${report.pathPrefix}\` 以下のページ。直近 1〜2 日は GA4 の集計が確定前で、少なめに出ることがあります。`,
+    `前週（${previous.startDate} 〜 ${previous.endDate}）と比較。対象: \`${report.pathPrefix}\` 以下のページ。${report.mayBeIncomplete ? `${INCOMPLETE_NOTE}。` : ""}`,
     "",
     "## 全体",
     "",
@@ -610,7 +623,11 @@ export function buildSummaryPrompt(report: WeeklyReport): string {
     "3. 来週試すとよいこと（具体的に 1〜2 個）",
     "条件: 全体で 400 字以内。見出しは「変化」「理由の推測」「次に試すこと」。箇条書きは「- 」で始める。",
     "Markdown の太字・表・リンクは使わない。セッションが少ない週は、差が偶然の範囲かもしれないと一言添える。",
-    "今週の最後の 1〜2 日は GA4 の集計が確定前で少なめに出ることがあるので、小さな減少を理由に強く結論づけない。",
+    ...(report.mayBeIncomplete
+      ? [
+          "今週の最後の 1〜2 日は GA4 の集計が確定前で少なめに出ることがあるので、小さな減少を理由に強く結論づけない。",
+        ]
+      : []),
     "",
     JSON.stringify(data),
   ].join("\n");
@@ -713,7 +730,10 @@ async function main(): Promise<void> {
     responses = await runReports(propertyId, token, buildReportRequests(periods, pathPrefix));
   }
 
-  const report = parseReports(responses, periods, pathPrefix);
+  const report = {
+    ...parseReports(responses, periods, pathPrefix),
+    mayBeIncomplete: mayBeIncomplete(periods, new Date()),
+  };
   const summary = await generateSummary(report, env.GA_REPORT_GEMINI_API_KEY);
   if (options.dryRun) {
     console.log(buildMarkdown(report, summary));
