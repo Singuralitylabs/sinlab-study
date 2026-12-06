@@ -1,0 +1,661 @@
+[
+  {
+    "dimensionHeaders": [
+      {
+        "name": "dateRange"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "sessions"
+      },
+      {
+        "name": "activeUsers"
+      },
+      {
+        "name": "newUsers"
+      },
+      {
+        "name": "screenPageViews"
+      },
+      {
+        "name": "engagementRate"
+      }
+    ],
+    "rows": [
+      {
+        "dimensionValues": [
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "240"
+          },
+          {
+            "value": "210"
+          },
+          {
+            "value": "180"
+          },
+          {
+            "value": "520"
+          },
+          {
+            "value": "0.62"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "200"
+          },
+          {
+            "value": "175"
+          },
+          {
+            "value": "150"
+          },
+          {
+            "value": "430"
+          },
+          {
+            "value": "0.58"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "dimensionHeaders": [
+      {
+        "name": "sessionDefaultChannelGroup"
+      },
+      {
+        "name": "dateRange"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "sessions",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "rows": [
+      {
+        "dimensionValues": [
+          {
+            "value": "Organic Search"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "110"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "Organic Search"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "90"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "Direct"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "70"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "Direct"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "80"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "Organic Social"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "60"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "Organic Social"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "30"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "dimensionHeaders": [
+      {
+        "name": "sessionSourceMedium"
+      },
+      {
+        "name": "dateRange"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "sessions",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "rows": [
+      {
+        "dimensionValues": [
+          {
+            "value": "google / organic"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "100"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "google / organic"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "85"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "(direct) / (none)"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "70"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "(direct) / (none)"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "80"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "t.co / referral"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "45"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "youtube.com / referral"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "20"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "dimensionHeaders": [
+      {
+        "name": "pagePath"
+      },
+      {
+        "name": "dateRange"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "screenPageViews",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "rows": [
+      {
+        "dimensionValues": [
+          {
+            "value": "/sinlab-study/"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "450"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "/sinlab-study/"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "380"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "/sinlab-study/terms.html"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "40"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "/sinlab-study/terms.html"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "30"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "/sinlab-study/privacy.html"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "30"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "/sinlab-study/privacy.html"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "20"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "dimensionHeaders": [
+      {
+        "name": "deviceCategory"
+      },
+      {
+        "name": "dateRange"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "sessions",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "rows": [
+      {
+        "dimensionValues": [
+          {
+            "value": "mobile"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "150"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "mobile"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "110"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "desktop"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "85"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "desktop"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "88"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "tablet"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "5"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "tablet"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "2"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "dimensionHeaders": [
+      {
+        "name": "eventName"
+      },
+      {
+        "name": "dateRange"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "eventCount",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "rows": [
+      {
+        "dimensionValues": [
+          {
+            "value": "free_start_click"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "18"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "free_start_click"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "12"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "trial_signup_click"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "6"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "trial_signup_click"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "8"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "pricing_cta_click"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "4"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "demo_click"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "22"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "demo_click"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "15"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "course_topics_open"
+          },
+          {
+            "value": "current"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "35"
+          }
+        ]
+      },
+      {
+        "dimensionValues": [
+          {
+            "value": "course_topics_open"
+          },
+          {
+            "value": "previous"
+          }
+        ],
+        "metricValues": [
+          {
+            "value": "30"
+          }
+        ]
+      }
+    ]
+  }
+]

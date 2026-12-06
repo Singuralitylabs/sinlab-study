@@ -1,0 +1,71 @@
+name: GA Weekly Report
+
+# Weekly GA4 report for the Sinlab Study LP (#645). The LP lives on GitLab; this only reads the
+# GA4 Data API and posts to Slack, so nothing here touches the LP or the app.
+on:
+  schedule:
+    # Sunday 08:00 JST (Saturday 23:00 UTC): before the owner's Sunday 09:00 meeting. Reports the
+    # Sun-Sat week ending the day before; its last day or two may not be finalized by GA4 yet.
+    - cron: "0 23 * * 6"
+  workflow_dispatch:
+    inputs:
+      end_date:
+        description: "集計する週の土曜日（YYYY-MM-DD）。空なら直近に終わった日〜土"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ga-weekly-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: ".bun-version"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build and send report
+        env:
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+          GA_SERVICE_ACCOUNT_KEY: ${{ secrets.GA_SERVICE_ACCOUNT_KEY }}
+          GA_REPORT_SLACK_WEBHOOK_URL: ${{ secrets.GA_REPORT_SLACK_WEBHOOK_URL }}
+          GA_REPORT_GEMINI_API_KEY: ${{ secrets.GA_REPORT_GEMINI_API_KEY }}
+          GA_LP_PATH_PREFIX: ${{ vars.GA_LP_PATH_PREFIX }}
+          # Inputs go through env, not ${{ }} in the script, so a crafted value cannot inject shell.
+          END_DATE: ${{ inputs.end_date }}
+        # No --dry-run / job summary here: this repo is public, so anything printed to the log or
+        # summary (sources, page counts) would be readable by anyone. The numbers go to Slack only.
+        run: |
+          set -euo pipefail
+          ARGS=()
+          if [ -n "${END_DATE:-}" ]; then ARGS+=(--end "$END_DATE"); fi
+          bun scripts/ga-weekly-report.ts "${ARGS[@]}"
+
+      # Tell the channel the report is missing so silence is not read as "no traffic". Details stay
+      # in the Actions log (repo is public, but the log never contains secrets).
+      - name: Notify Slack on failure
+        if: failure()
+        env:
+          GA_REPORT_SLACK_WEBHOOK_URL: ${{ secrets.GA_REPORT_SLACK_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GA_REPORT_SLACK_WEBHOOK_URL:-}" ]; then
+            echo "GA_REPORT_SLACK_WEBHOOK_URL is not set; skipping failure notice."
+            exit 0
+          fi
+          PAYLOAD=$(RUN_URL="$RUN_URL" bun -e 'process.stdout.write(JSON.stringify({ text: `:warning: LP の週次レポートを作れませんでした。原因は Actions のログを確認してください: ${process.env.RUN_URL}` }))')
+          curl -sS -f -X POST -H "Content-Type: application/json" --data "$PAYLOAD" "$GA_REPORT_SLACK_WEBHOOK_URL" > /dev/null

@@ -106,6 +106,7 @@ bun dev
 | `bun run check:comments [基準ref]` | 変更した TS/JS がコメント・整形のみの差分か（AST同一・`@ts-*`/`biome-ignore` の増減なし）を検証。未追跡ファイルも対象、コード以外の変更ファイルは「未検証」として一覧表示。差異・パース失敗があれば該当ファイルを列挙して非ゼロ終了（既定の基準は `origin/main`） |
 | `bun scripts/grading-dry-run.ts --confirm-dev [--content-id N] [--limit 5] [--repeat 1] [--model <モデルID>]` | 採点基準付きの演習の既存コード提出を現行ロジックで再採点し、点数分布・合格率・平均トークンを表示する（**DB へは書き込まない**。Gemini を呼び課金される。`SUPABASE_SERVICE_ROLE_KEY` と `GEMINI_API_KEY` が必要で、**本番には向けない**。合格点 `CERTIFICATE_PASS_SCORE` を決める材料にする。未指定は本番と同じフォールバックになるため、モデル比較では `--model` で 1 つに固定する） |
 | `bun scripts/gemini-model-check.ts [--json] [--available a,b]` | Gemini `models.list` と `app/constants/gemini.ts` の登録モデルを比較する（#369。Actions 用。キーは `GEMINI_MODEL_CHECK_API_KEY`。dry-run はしない） |
+| `bun scripts/ga-weekly-report.ts [--dry-run] [--end YYYY-MM-DD] [--fixture <json>]` | LP の GA4 データを週次で集計し、Gemini の所見付きで Slack に送る（#645。Actions 用。`--dry-run` は送らずに標準出力へ） |
 | `bun run test:all` | build/db:types/lint/format/check/test を一括実行 |
 
 ### Claude Code から Supabase MCP を使う
@@ -158,6 +159,39 @@ bun scripts/gemini-model-check.ts --available gemini-3.8-flash,gemini-4.0-flash 
 
 # 実 API（ローカル。Secret と同名の環境変数）
 GEMINI_MODEL_CHECK_API_KEY=... bun scripts/gemini-model-check.ts --json
+```
+
+## LP の週次 GA レポート（GitHub Actions）
+
+`.github/workflows/ga-weekly-report.yml` が毎週日曜 8:00（JST）に、LP（`https://sinlab.future-tech-association.org/sinlab-study/`。GitLab で管理）の GA4 データを前日の土曜までの 1 週間（日〜土）とその前の週で比べ（日曜 9:00 のミーティングの前に届けるため。GA4 は 1 日分の確定に 24〜48 時間かかるので、直近 1〜2 日は少なめに出ることがある）、Gemini の短い所見を付けて Slack に送る（#645）。LP のリポジトリには触らず、GA4 Data API から読むだけ。測定 ID は WordPress 本体と共通のため、`pagePath` が `/sinlab-study` で始まるページに絞って集計する。
+
+| 種類 | 名前 | 内容 |
+|:--|:--|:--|
+| Secret | `GA4_PROPERTY_ID` | GA4 のプロパティ ID（数字。測定 ID `G-...` ではない） |
+| Secret | `GA_SERVICE_ACCOUNT_KEY` | GA4 を読むサービスアカウントの JSON 鍵（中身をそのまま貼る） |
+| Secret | `GA_REPORT_SLACK_WEBHOOK_URL` | 送り先チャンネルの Incoming Webhook URL（アプリの `SLACK_NOTIFICATION_WEBHOOK_URL` とは別に持つ。同じチャンネルなら同じ URL でよい） |
+| Secret | `GA_REPORT_GEMINI_API_KEY` | 任意。所見用の Gemini キー（アプリの本番キーとは分ける）。未設定・失敗時は所見なしで送る |
+| Variable | `GA_LP_PATH_PREFIX` | 任意。集計するパスの先頭（既定 `/sinlab-study`） |
+
+初回の設定:
+
+1. Google Cloud のプロジェクトで **Google Analytics Data API** を有効にし、サービスアカウントを作って JSON 鍵を発行する（Actions では JSON 鍵が前提。スクリプトは環境変数 `GA_ACCESS_TOKEN` があればそちらを使うが、これは手元で実行するとき用。Actions で Workload Identity 連携を使うなら、ワークフローに認証ステップと `permissions: id-token: write` を足す必要がある）。
+2. GA4 の「管理 → プロパティのアクセス管理」で、サービスアカウントのメールアドレスを **閲覧者** として追加する。プロパティ ID は「管理 → プロパティの詳細」にある。
+3. Slack で Incoming Webhook を作り、上の Secret を GitHub の「Settings → Secrets and variables → Actions」に登録する。
+4. Actions の「GA Weekly Report」を `workflow_dispatch` で実行し、Slack に届くことを確かめる。
+
+このリポジトリは公開なので、集計値は Actions のログ・ジョブサマリーに出さず Slack にだけ送る（`--dry-run` は手元専用）。
+
+失敗したときは Slack に「作れなかった」とだけ送り、原因は Actions のログに出る（鍵・トークン・Webhook URL はログに出さない）。
+
+手元での確認:
+
+```bash
+# API を呼ばずに整形だけ確認（Slack にも送らない）
+bun scripts/ga-weekly-report.ts --fixture tests/scripts/fixtures/ga-weekly-report.json --dry-run
+
+# 実データ（Secret と同名の環境変数）。--end で過去の週（土曜日）を指定できる
+GA4_PROPERTY_ID=... GA_SERVICE_ACCOUNT_KEY="$(cat key.json)" bun scripts/ga-weekly-report.ts --dry-run
 ```
 
 ## プロジェクト構成
