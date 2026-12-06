@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       end_date:
-        description: "集計する週の日曜日（YYYY-MM-DD）。空なら直近の月〜日"
+        description: "集計する週の日曜日（YYYY-MM-DD）。空なら直近の月〜日（月・火に実行すると日曜分が確定前で少なめに出ることがある）"
         required: false
         default: ""
 

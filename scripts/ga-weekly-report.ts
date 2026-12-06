@@ -93,9 +93,10 @@ function parseIsoDate(value: string): number {
 }
 
 /**
- * Last full Monday–Sunday week in JST and the week before it. Any run from Monday on reports the
- * week that ended on the latest Sunday, so the Sunday schedule and manual re-runs never show a
- * partial or not-yet-finalized week. `endDate` (a Sunday) overrides "now" for back-fills.
+ * Latest Monday–Sunday week that ended before today (JST), and the week before it. On the Sunday
+ * schedule that is the week ending 7 days earlier, so every day in it is finalized by GA4. A
+ * manual run on Monday or Tuesday can include a Sunday GA4 has not finalized yet (counts run low);
+ * `endDate` (a Sunday) picks an older week instead.
  */
 export function computeReportPeriods(now: Date, endDate?: string): ReportPeriods {
   let currentEnd: number;
