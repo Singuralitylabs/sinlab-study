@@ -4,9 +4,10 @@ name: GA Weekly Report
 # GA4 Data API and posts to Slack, so nothing here touches the LP or the app.
 on:
   schedule:
-    # Tuesday 09:00 JST (Tuesday 00:00 UTC). GA4 takes 24-48h to finalize a day, so a Monday run
-    # would undercount Sunday every week and bias the week-over-week change downward.
-    - cron: "0 0 * * 2"
+    # Sunday 08:00 JST (Saturday 23:00 UTC), chosen by the owner. The report covers the Mon-Sun week
+    # that ended the previous Sunday: GA4 takes 24-48h to finalize a day, so reporting the days up
+    # to Saturday here would undercount them and bias the week-over-week change downward.
+    - cron: "0 23 * * 6"
   workflow_dispatch:
     inputs:
       end_date:

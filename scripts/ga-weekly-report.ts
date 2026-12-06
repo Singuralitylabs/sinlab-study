@@ -94,8 +94,8 @@ function parseIsoDate(value: string): number {
 
 /**
  * Last full Monday–Sunday week in JST and the week before it. Any run from Monday on reports the
- * week that ended on the latest Sunday, so the Tuesday schedule and manual re-runs never show a
- * partial week. `endDate` (a Sunday) overrides "now" for back-fills.
+ * week that ended on the latest Sunday, so the Sunday schedule and manual re-runs never show a
+ * partial or not-yet-finalized week. `endDate` (a Sunday) overrides "now" for back-fills.
  */
 export function computeReportPeriods(now: Date, endDate?: string): ReportPeriods {
   let currentEnd: number;
@@ -695,11 +695,7 @@ async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   const env = process.env;
   const pathPrefix = env.GA_LP_PATH_PREFIX || DEFAULT_LP_PATH_PREFIX;
-  // Empty string from an unset repository variable in Actions also falls back to "now".
-  const periods = computeReportPeriods(
-    new Date(),
-    options.end || env.GA_REPORT_END_DATE || undefined
-  );
+  const periods = computeReportPeriods(new Date(), options.end);
 
   let responses: GaReportResponse[];
   if (options.fixture) {

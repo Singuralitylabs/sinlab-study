@@ -163,7 +163,7 @@ GEMINI_MODEL_CHECK_API_KEY=... bun scripts/gemini-model-check.ts --json
 
 ## LP の週次 GA レポート（GitHub Actions）
 
-`.github/workflows/ga-weekly-report.yml` が毎週火曜 9:00（JST）に、LP（`https://sinlab.future-tech-association.org/sinlab-study/`。GitLab で管理）の GA4 データを先週（月〜日）と前の週で比べ（GA4 は 1 日分の確定に 24〜48 時間かかるため、月曜ではなく火曜に動かす）、Gemini の短い所見を付けて Slack に送る（#645）。LP のリポジトリには触らず、GA4 Data API から読むだけ。測定 ID は WordPress 本体と共通のため、`pagePath` が `/sinlab-study` で始まるページに絞って集計する。
+`.github/workflows/ga-weekly-report.yml` が毎週日曜 8:00（JST）に、LP（`https://sinlab.future-tech-association.org/sinlab-study/`。GitLab で管理）の GA4 データを直近に終わった月〜日の週とその前の週で比べ（GA4 は 1 日分の確定に 24〜48 時間かかるため、日曜朝に送るのは 1 週間前の日曜までの週）、Gemini の短い所見を付けて Slack に送る（#645）。LP のリポジトリには触らず、GA4 Data API から読むだけ。測定 ID は WordPress 本体と共通のため、`pagePath` が `/sinlab-study` で始まるページに絞って集計する。
 
 | 種類 | 名前 | 内容 |
 |:--|:--|:--|

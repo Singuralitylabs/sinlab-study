@@ -27,7 +27,16 @@ const periods = computeReportPeriods(new Date("2026-11-30T00:00:00Z"));
 const report = parseReports(fixture, periods, DEFAULT_LP_PATH_PREFIX);
 
 describe("computeReportPeriods", () => {
-  it("reports the Monday–Sunday week that ended before a Monday 09:00 JST run", () => {
+  it("reports the week that ended the previous Sunday for a Sunday 08:00 JST run", () => {
+    // 2026-12-05 23:00 UTC = Sunday 2026-12-06 08:00 JST (the scheduled run); that day's week is
+    // not over, so the report is the Mon–Sun week that ended 2026-11-29.
+    expect(computeReportPeriods(new Date("2026-12-05T23:00:00Z"))).toEqual({
+      current: { startDate: "2026-11-23", endDate: "2026-11-29" },
+      previous: { startDate: "2026-11-16", endDate: "2026-11-22" },
+    });
+  });
+
+  it("reports the week that ended the day before on a Monday run", () => {
     // 2026-11-30 00:00 UTC = Monday 09:00 JST
     expect(computeReportPeriods(new Date("2026-11-30T00:00:00Z"))).toEqual({
       current: { startDate: "2026-11-23", endDate: "2026-11-29" },
