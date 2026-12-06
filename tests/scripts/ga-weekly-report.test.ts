@@ -27,48 +27,41 @@ const periods = computeReportPeriods(new Date("2026-11-30T00:00:00Z"));
 const report = parseReports(fixture, periods, DEFAULT_LP_PATH_PREFIX);
 
 describe("computeReportPeriods", () => {
-  it("reports the week that ended the previous Sunday for a Sunday 08:00 JST run", () => {
-    // 2026-12-05 23:00 UTC = Sunday 2026-12-06 08:00 JST (the scheduled run); that day's week is
-    // not over, so the report is the Mon–Sun week that ended 2026-11-29.
+  it("reports the Sunday–Saturday week ending the day before for the Sunday 08:00 JST run", () => {
+    // 2026-12-05 23:00 UTC = Sunday 2026-12-06 08:00 JST (the scheduled run)
     expect(computeReportPeriods(new Date("2026-12-05T23:00:00Z"))).toEqual({
-      current: { startDate: "2026-11-23", endDate: "2026-11-29" },
-      previous: { startDate: "2026-11-16", endDate: "2026-11-22" },
-    });
-  });
-
-  it("reports the week that ended the day before on a Monday run", () => {
-    // 2026-11-30 00:00 UTC = Monday 09:00 JST
-    expect(computeReportPeriods(new Date("2026-11-30T00:00:00Z"))).toEqual({
-      current: { startDate: "2026-11-23", endDate: "2026-11-29" },
-      previous: { startDate: "2026-11-16", endDate: "2026-11-22" },
+      current: { startDate: "2026-11-29", endDate: "2026-12-05" },
+      previous: { startDate: "2026-11-22", endDate: "2026-11-28" },
     });
   });
 
   it("uses the JST date, not the UTC date", () => {
-    // Sunday 23:00 UTC = Monday 08:00 JST: the week ending the day before (JST) is complete.
-    expect(computeReportPeriods(new Date("2026-11-29T23:00:00Z")).current).toEqual({
-      startDate: "2026-11-23",
-      endDate: "2026-11-29",
+    // Saturday 14:00 UTC = Saturday 23:00 JST: that week is not over yet.
+    expect(computeReportPeriods(new Date("2026-12-05T14:00:00Z")).current).toEqual({
+      startDate: "2026-11-22",
+      endDate: "2026-11-28",
     });
-    // Sunday 14:00 UTC = Sunday 23:00 JST: that week is not over yet.
-    expect(computeReportPeriods(new Date("2026-11-29T14:00:00Z")).current).toEqual({
-      startDate: "2026-11-16",
-      endDate: "2026-11-22",
+    // Saturday 15:00 UTC = Sunday 00:00 JST: the week ending Saturday is complete.
+    expect(computeReportPeriods(new Date("2026-12-05T15:00:00Z")).current).toEqual({
+      startDate: "2026-11-29",
+      endDate: "2026-12-05",
     });
   });
 
   it("reports the last complete week on a mid-week run", () => {
-    expect(computeReportPeriods(new Date("2026-12-03T03:00:00Z")).current.endDate).toBe(
-      "2026-11-29"
-    );
+    // Wednesday 2026-12-02 12:00 JST
+    expect(computeReportPeriods(new Date("2026-12-02T03:00:00Z")).current).toEqual({
+      startDate: "2026-11-22",
+      endDate: "2026-11-28",
+    });
   });
 
-  it("accepts an explicit Sunday and rejects other days or bad input", () => {
-    expect(computeReportPeriods(new Date(), "2026-11-15")).toEqual({
-      current: { startDate: "2026-11-09", endDate: "2026-11-15" },
-      previous: { startDate: "2026-11-02", endDate: "2026-11-08" },
+  it("accepts an explicit Saturday and rejects other days or bad input", () => {
+    expect(computeReportPeriods(new Date(), "2026-11-14")).toEqual({
+      current: { startDate: "2026-11-08", endDate: "2026-11-14" },
+      previous: { startDate: "2026-11-01", endDate: "2026-11-07" },
     });
-    expect(() => computeReportPeriods(new Date(), "2026-11-16")).toThrow("日曜日");
+    expect(() => computeReportPeriods(new Date(), "2026-11-15")).toThrow("土曜日");
     expect(() => computeReportPeriods(new Date(), "2026-02-30")).toThrow("存在しない");
     expect(() => computeReportPeriods(new Date(), "11/15")).toThrow("YYYY-MM-DD");
   });
@@ -81,8 +74,8 @@ describe("buildReportRequests", () => {
     expect(requests).toHaveLength(6);
     for (const request of requests) {
       expect(request.dateRanges).toEqual([
-        { startDate: "2026-11-23", endDate: "2026-11-29", name: "current" },
-        { startDate: "2026-11-16", endDate: "2026-11-22", name: "previous" },
+        { startDate: "2026-11-22", endDate: "2026-11-28", name: "current" },
+        { startDate: "2026-11-15", endDate: "2026-11-21", name: "previous" },
       ]);
       expect(JSON.stringify(request.dimensionFilter)).toContain(
         '"fieldName":"pagePath","stringFilter":{"matchType":"BEGINS_WITH","value":"/sinlab-study"}'
@@ -184,7 +177,7 @@ describe("buildSlackPayload", () => {
   it("puts the period in the header and the summary right after totals", () => {
     const payload = buildSlackPayload(report, "変化\n- 増えた");
     const blocks = payload.blocks as { type: string; text?: { text: string } }[];
-    expect(blocks[0].text?.text).toBe("Sinlab Study LP 週次レポート（11/23〜11/29）");
+    expect(blocks[0].text?.text).toBe("Sinlab Study LP 週次レポート（11/22〜11/28）");
     expect(blocks[2].text?.text).toContain("セッション: *240*（前週 200, +20.0%）");
     expect(blocks[2].text?.text).toContain("登録ボタンのクリック率: *11.7%*（前週 10.0%, +1.7pt）");
     expect(blocks[3].text?.text).toContain("*AI の所見*\n変化\n- 増えた");
@@ -288,9 +281,9 @@ describe("service account auth", () => {
 
 describe("parseArgs", () => {
   it("parses flags and rejects unknown or valueless ones", () => {
-    expect(parseArgs(["--dry-run", "--end", "2026-11-29"])).toEqual({
+    expect(parseArgs(["--dry-run", "--end", "2026-11-28"])).toEqual({
       dryRun: true,
-      end: "2026-11-29",
+      end: "2026-11-28",
     });
     expect(() => parseArgs(["--end"])).toThrow("値がありません");
     expect(() => parseArgs(["--nope"])).toThrow("不明な引数");

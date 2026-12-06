@@ -4,14 +4,13 @@ name: GA Weekly Report
 # GA4 Data API and posts to Slack, so nothing here touches the LP or the app.
 on:
   schedule:
-    # Sunday 08:00 JST (Saturday 23:00 UTC), chosen by the owner. The report covers the Mon-Sun week
-    # that ended the previous Sunday: GA4 takes 24-48h to finalize a day, so reporting the days up
-    # to Saturday here would undercount them and bias the week-over-week change downward.
+    # Sunday 08:00 JST (Saturday 23:00 UTC): before the owner's Sunday 09:00 meeting. Reports the
+    # Sun-Sat week ending the day before; its last day or two may not be finalized by GA4 yet.
     - cron: "0 23 * * 6"
   workflow_dispatch:
     inputs:
       end_date:
-        description: "集計する週の日曜日（YYYY-MM-DD）。空なら直近の月〜日（月・火に実行すると日曜分が確定前で少なめに出ることがある）"
+        description: "集計する週の土曜日（YYYY-MM-DD）。空なら直近に終わった日〜土"
         required: false
         default: ""
 

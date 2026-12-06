@@ -93,23 +93,25 @@ function parseIsoDate(value: string): number {
 }
 
 /**
- * Latest Monday–Sunday week that ended before today (JST), and the week before it. On the Sunday
- * schedule that is the week ending 7 days earlier, so every day in it is finalized by GA4. A
- * manual run on Monday or Tuesday can include a Sunday GA4 has not finalized yet (counts run low);
- * `endDate` (a Sunday) picks an older week instead.
+ * Latest Sunday–Saturday week that ended before today (JST), and the week before it. The owner
+ * reviews the report at a Sunday 09:00 meeting and wants Saturday included, so the Sunday 08:00
+ * run reports the week ending the day before. GA4 needs 24-48h to finalize a day, so the last
+ * one or two days of the current week can run low; the Slack note and the Gemini prompt say so.
+ * `endDate` (a Saturday) picks an older week instead.
  */
 export function computeReportPeriods(now: Date, endDate?: string): ReportPeriods {
   let currentEnd: number;
   if (endDate) {
     currentEnd = parseIsoDate(endDate);
-    if (new Date(currentEnd).getUTCDay() !== 0) {
-      throw new Error(`--end には日曜日を指定してください: ${endDate}`);
+    if (new Date(currentEnd).getUTCDay() !== 6) {
+      throw new Error(`--end には土曜日を指定してください: ${endDate}`);
     }
   } else {
     // Shift to JST wall-clock, then truncate to the date so getUTC* reads JST calendar fields.
     const jstToday = Math.floor((now.getTime() + JST_OFFSET_MS) / DAY_MS) * DAY_MS;
-    const daysSinceMonday = (new Date(jstToday).getUTCDay() + 6) % 7;
-    currentEnd = jstToday - (daysSinceMonday + 1) * DAY_MS;
+    // Days back to the latest Saturday strictly before today: Sunday → 1, Saturday → 7.
+    const daysBack = (new Date(jstToday).getUTCDay() + 1) % 7 || 7;
+    currentEnd = jstToday - daysBack * DAY_MS;
   }
   const currentStart = currentEnd - 6 * DAY_MS;
   return {
@@ -506,7 +508,7 @@ export function buildSlackPayload(report: WeeklyReport, summary: string | null) 
       elements: [
         {
           type: "mrkdwn",
-          text: `前週 ${periodLabel(previous)} と比較 ・ 対象: ${escapeSlack(report.pathPrefix)} 以下 ・ 登録ボタン = ${ctaNames.join(" / ")}`,
+          text: `前週 ${periodLabel(previous)} と比較 ・ 対象: ${escapeSlack(report.pathPrefix)} 以下 ・ 登録ボタン = ${ctaNames.join(" / ")} ・ 直近 1〜2 日は GA4 の集計が確定前で、少なめに出ることがあります`,
         },
       ],
     },
@@ -557,7 +559,7 @@ export function buildMarkdown(report: WeeklyReport, summary: string | null): str
   return [
     `# Sinlab Study LP 週次レポート（${current.startDate} 〜 ${current.endDate}）`,
     "",
-    `前週（${previous.startDate} 〜 ${previous.endDate}）と比較。対象: \`${report.pathPrefix}\` 以下のページ。`,
+    `前週（${previous.startDate} 〜 ${previous.endDate}）と比較。対象: \`${report.pathPrefix}\` 以下のページ。直近 1〜2 日は GA4 の集計が確定前で、少なめに出ることがあります。`,
     "",
     "## 全体",
     "",
@@ -608,6 +610,7 @@ export function buildSummaryPrompt(report: WeeklyReport): string {
     "3. 来週試すとよいこと（具体的に 1〜2 個）",
     "条件: 全体で 400 字以内。見出しは「変化」「理由の推測」「次に試すこと」。箇条書きは「- 」で始める。",
     "Markdown の太字・表・リンクは使わない。セッションが少ない週は、差が偶然の範囲かもしれないと一言添える。",
+    "今週の最後の 1〜2 日は GA4 の集計が確定前で少なめに出ることがあるので、小さな減少を理由に強く結論づけない。",
     "",
     JSON.stringify(data),
   ].join("\n");
