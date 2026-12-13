@@ -822,7 +822,7 @@ Theme / Phase / コンテンツそれぞれに対してCRUD操作が可能。削
 
 **アクセス権限**: `admin` または `maintainer` ロール
 
-**管理ルート**: コンテンツ管理はタブで分割する（7.3節）。構成ツリーは `/manage/contents`（テーマ→フェーズ→コンテンツ。`buildContentTree()`）、一括操作は `/manage/contents/bulk`（`ContentsFilterBar` + `ContentsTable`）。`/manage/themes`・`/manage/phases` の一覧は構成ツリーへリダイレクトする。編集・削除・新規の個別ページ（`/manage/{themes,phases,contents}/new`・`[id]/edit`・`[id]/delete`）は残す。ツリー上のダイアログから親を事前選択した状態で作成できる。一括操作タブからの編集・削除は `?from=bulk` で戻り先を一括操作にする。テーマのサムネイルは作成後の編集画面からのみ設定する（本節冒頭のとおり）。
+**管理ルート**: コンテンツ管理はタブで分割する（7.3節）。構成ツリーは `/manage/contents`（テーマ→フェーズ→コンテンツ。`buildContentTree()`）、一括操作は `/manage/contents/bulk`（`ContentsFilterBar` + `ContentsTable`）。フェーズの一括操作は `/manage/contents/bulk/phases`（`PhasesBulkTable`。#649）で、公開・非公開の切り替えだけを行う（`PATCH /api/manage/phases/bulk`。`{ ids, action: "publish" | "unpublish" }`、1〜100件、`requireContentManagerApi()`、通常クライアントで `is_published` だけを更新）。フェーズを非公開にしても配下コンテンツの `is_published` は変えないため、公開に戻せば元の表示に戻る。公開中のフェーズを含む非公開操作は、対象と配下の公開中コンテンツ数を示す確認を必ず出す（受講生の画面から消え、完了率・修了の判定が変わるため）。公開中のコンテンツが0件のフェーズを含む公開操作も、空のフェーズが見えるため確認を出す。フェーズの一括削除・テーマの一括操作は設けない。`/manage/themes`・`/manage/phases` の一覧は構成ツリーへリダイレクトする。編集・削除・新規の個別ページ（`/manage/{themes,phases,contents}/new`・`[id]/edit`・`[id]/delete`）は残す。ツリー上のダイアログから親を事前選択した状態で作成できる。一括操作タブからの編集・削除は `?from=bulk` で戻り先を一括操作にする。テーマのサムネイルは作成後の編集画面からのみ設定する（本節冒頭のとおり）。
 
 **お試し公開の設定**: コンテンツ作成・編集フォーム（`/manage/contents`）にチェックボックス「お試しユーザーにも公開する」を設け、`is_open_to_trial` を設定する。デフォルトは未チェック（`false`）で、種別を問わず全コンテンツで設定可能（2.6参照）。
 
@@ -1177,7 +1177,7 @@ RPC `get_weekly_funnel(weeks int)`（アプリは `resolveWeeklyFunnelWeeks()` �
 
 サイドナビ（`SideNav`）は管理系を次の2グループに分ける（各グループ内は `ManageGroupNav` のタブ）:
 
-- **コンテンツ管理**（入口 `/manage/contents`）: 構成ツリー（`/manage/contents`）、コンテンツ一括操作（`/manage/contents/bulk`）、コードを試す ひな形（`/manage/playground-templates`。18.3節）。テーマ・フェーズの一覧URLは構成ツリーへリダイレクトする。サイドナビのハイライトは一括操作中も「コンテンツ管理」
+- **コンテンツ管理**（入口 `/manage/contents`）: 構成ツリー（`/manage/contents`）、コンテンツ一括操作（`/manage/contents/bulk`）、フェーズ一括操作（`/manage/contents/bulk/phases`）、コードを試す ひな形（`/manage/playground-templates`。18.3節）。テーマ・フェーズの一覧URLは構成ツリーへリダイレクトする。サイドナビのハイライトは一括操作中も「コンテンツ管理」
 - **受講生管理**（入口 `/manage`）: ダッシュボード（`/manage`）、提出一覧（`/manage/submissions`）、フィードバック（`/manage/feedbacks`）、お知らせ（`/manage/announcements`。URLは据え置き。ルートグループだけ `(students)` 配下）。受講生進捗（`/manage/students`）は admin のみタブ表示（6.2節）。お知らせ表示中のサイドナビハイライトは「受講生管理」
 
 管理者専用のユーザー管理・メール通知は従来どおり `/admin/users`・`/admin/emails`（7.4節）。

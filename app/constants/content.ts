@@ -141,3 +141,13 @@ export const BULK_CONTENT_ACTIONS = [
   "delete",
 ] as const;
 export type BulkContentAction = (typeof BULK_CONTENT_ACTIONS)[number];
+
+/**
+ * Phases only toggle visibility in bulk. Deleting a phase cascades to its contents and Storage,
+ * so it stays on the single-phase delete page with its own confirmation.
+ */
+export const BULK_PHASE_ACTIONS = ["publish", "unpublish"] as const;
+export type BulkPhaseAction = (typeof BULK_PHASE_ACTIONS)[number];
+
+/** Max phase IDs per bulk API request; the client chunks with the same value. */
+export const MAX_BULK_PHASE_IDS = 100;
