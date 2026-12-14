@@ -4,6 +4,9 @@ export const MANAGE_CONTENTS_TREE_PATH = "/manage/contents";
 /** Bulk-ops tab (filter + table). */
 export const MANAGE_CONTENTS_BULK_PATH = "/manage/contents/bulk";
 
+/** Phase bulk-ops tab (publish/unpublish only). */
+export const MANAGE_PHASES_BULK_PATH = "/manage/contents/bulk/phases";
+
 /** Query flag on edit/delete links opened from the bulk tab. */
 export const MANAGE_CONTENTS_FROM_BULK = "bulk";
 

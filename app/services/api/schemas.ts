@@ -18,9 +18,11 @@ import {
 import {
   ALLOWED_SUBMISSION_TYPES,
   BULK_CONTENT_ACTIONS,
+  BULK_PHASE_ACTIONS,
   CONTENT_TYPES,
   MAX_BULK_CONTENT_IDS,
   MAX_BULK_CREATE_CONTENTS,
+  MAX_BULK_PHASE_IDS,
   SUBMISSION_TYPES,
 } from "@/app/constants/content";
 import {
@@ -114,6 +116,7 @@ export const CodeLanguageSchema = z.enum(CODE_LANGUAGES);
 export const MembershipTypeSchema = z.enum(MEMBERSHIP_TYPES);
 export const UserRoleSchema = z.enum(USER_ROLES);
 export const BulkContentActionSchema = z.enum(BULK_CONTENT_ACTIONS);
+export const BulkPhaseActionSchema = z.enum(BULK_PHASE_ACTIONS);
 
 // No trim, to keep the same acceptance as the existing truthy `!title` checks (only empty string
 // rejected); trimming would newly reject whitespace-only strings that were allowed before.
@@ -1024,6 +1027,16 @@ export const BulkContentUpdateSchema = z.object({
   // The action-dependent check (required only for set_type) stays in buildPatch(), which
   // validates the value itself with isContentType(); here it is only accepted.
   contentType: z.unknown().optional(),
+});
+
+const BULK_PHASE_IDS_MESSAGE = `idsは1〜${MAX_BULK_PHASE_IDS}件の正の整数で指定してください`;
+
+export const BulkPhaseUpdateSchema = z.object({
+  ids: z
+    .array(PositiveIntSchema, { message: BULK_PHASE_IDS_MESSAGE })
+    .min(1, { message: BULK_PHASE_IDS_MESSAGE })
+    .max(MAX_BULK_PHASE_IDS, { message: BULK_PHASE_IDS_MESSAGE }),
+  action: BulkPhaseActionSchema,
 });
 
 // ==================== /api/manage/announcements ====================
