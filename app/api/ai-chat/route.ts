@@ -7,6 +7,7 @@ import {
   isAiChatEnabled,
 } from "@/app/constants/ai-chat";
 import { USER_STATUS } from "@/app/constants/user";
+import { runAfterResponse } from "@/app/lib/after-response";
 import { chatLimitedResponse } from "@/app/lib/ai-chat-limits";
 import { AI_CHAT_SYSTEM_PROMPT, buildChatPrompt } from "@/app/lib/ai-chat-prompt";
 import { parseStarterFiles } from "@/app/lib/code-file-inputs";
@@ -25,6 +26,7 @@ import { fetchVisibleContentForChat } from "@/app/services/api/learning-server";
 import { AiChatRequestSchema, validateRequest } from "@/app/services/api/schemas";
 import { createServerSupabaseClient } from "@/app/services/api/supabase-server";
 import { requireLearnerApi } from "@/app/services/auth/admin-guard";
+import { notifyAiFailure } from "@/app/services/notifications/ai-failure-alert";
 
 // Route segment config must be a literal. generateChatReply() caps Gemini at
 // AI_CHAT_TOTAL_BUDGET_MS (25s); 40s leaves room for the DB round trips. AI_CHAT_STALE_AFTER_MS
@@ -68,6 +70,10 @@ export async function POST(request: Request) {
     // Gemini is busy, and its prompts may be used by Google. Trial questions are capped (lifetime).
     const apiKey = resolveGeminiApiKey(USER_STATUS.ACTIVE);
     if (!apiKey) {
+      // The chat is switched on but has no key: an env mistake, unlike AI_CHAT_ENABLED being off.
+      await runAfterResponse(() =>
+        notifyAiFailure({ feature: "ai_chat", kind: "api_key_missing", keyType: "member" })
+      );
       return NextResponse.json({ error: AI_CHAT_DISABLED_MESSAGE }, { status: 503 });
     }
 
@@ -145,6 +151,16 @@ export async function POST(request: Request) {
         claim.usageId,
         error instanceof ReviewGenerationError ? error.usage : undefined
       );
+      if (error instanceof ReviewGenerationError) {
+        await runAfterResponse(() =>
+          notifyAiFailure({
+            feature: "ai_chat",
+            kind: error.failureKind,
+            keyType: "member",
+            status: error.failureStatus,
+          })
+        );
+      }
       return NextResponse.json({ error: GENERATION_FAILED_MESSAGE }, { status: 502 });
     }
 

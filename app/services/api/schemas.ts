@@ -6,6 +6,8 @@ import {
   AI_CHAT_HISTORY_MAX_MESSAGES,
   AI_CHAT_LIMIT_BOUNDS,
   AI_CHAT_MESSAGE_MAX_LENGTH,
+  AI_CHAT_SAVED_CONVERSATION_MAX_TURNS,
+  AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH,
   type AIChatLimits,
 } from "@/app/constants/ai-chat";
 import {
@@ -16,9 +18,11 @@ import {
 import {
   ALLOWED_SUBMISSION_TYPES,
   BULK_CONTENT_ACTIONS,
+  BULK_PHASE_ACTIONS,
   CONTENT_TYPES,
   MAX_BULK_CONTENT_IDS,
   MAX_BULK_CREATE_CONTENTS,
+  MAX_BULK_PHASE_IDS,
   SUBMISSION_TYPES,
 } from "@/app/constants/content";
 import {
@@ -58,7 +62,11 @@ import {
   QUIZ_MAX_QUESTIONS,
   QUIZ_TEXT_ANSWER_MAX_LENGTH,
 } from "@/app/constants/quiz";
-import { REVIEW_NOTE_MEMO_MAX_LENGTH } from "@/app/constants/review-list";
+import {
+  LEARNER_NOTE_BODY_MAX_LENGTH,
+  LEARNER_NOTE_TITLE_MAX_LENGTH,
+  REVIEW_NOTE_MEMO_MAX_LENGTH,
+} from "@/app/constants/review-list";
 import {
   MEMBERSHIP_TYPES,
   USER_MANAGEMENT_ACTIONS,
@@ -108,6 +116,7 @@ export const CodeLanguageSchema = z.enum(CODE_LANGUAGES);
 export const MembershipTypeSchema = z.enum(MEMBERSHIP_TYPES);
 export const UserRoleSchema = z.enum(USER_ROLES);
 export const BulkContentActionSchema = z.enum(BULK_CONTENT_ACTIONS);
+export const BulkPhaseActionSchema = z.enum(BULK_PHASE_ACTIONS);
 
 // No trim, to keep the same acceptance as the existing truthy `!title` checks (only empty string
 // rejected); trimming would newly reject whitespace-only strings that were allowed before.
@@ -240,6 +249,44 @@ export const ReviewNoteDeleteSchema = z.object({
   requirementKey: z.string().min(1).nullable(),
 });
 
+const LearnerNoteTitleSchema = z
+  .string({ message: "タイトルは文字列で指定してください" })
+  .trim()
+  .min(1, { message: "タイトルを入力してください" })
+  .max(LEARNER_NOTE_TITLE_MAX_LENGTH, {
+    message: `タイトルは${LEARNER_NOTE_TITLE_MAX_LENGTH}文字以内で入力してください`,
+  });
+
+const LearnerNoteBodySchema = z
+  .string({ message: "メモは文字列で指定してください" })
+  .trim()
+  .max(LEARNER_NOTE_BODY_MAX_LENGTH, {
+    message: `メモは${LEARNER_NOTE_BODY_MAX_LENGTH}文字以内で入力してください`,
+  });
+
+/** POST /api/learner-notes. Both null = その他; themeId only = テーマ全体. */
+export const LearnerNoteCreateSchema = z
+  .object({
+    themeId: PositiveIntSchema.nullable(),
+    contentId: ContentIdSchema.nullable(),
+    title: LearnerNoteTitleSchema,
+    body: LearnerNoteBodySchema,
+  })
+  .refine((value) => value.contentId === null || value.themeId !== null, {
+    message: "コンテンツを選ぶときはテーマも指定してください",
+  });
+
+/** PATCH /api/learner-notes. The theme / content cannot be changed after creation. */
+export const LearnerNoteUpdateSchema = z.object({
+  id: PositiveIntSchema,
+  title: LearnerNoteTitleSchema,
+  body: LearnerNoteBodySchema,
+});
+
+export const LearnerNoteDeleteSchema = z.object({
+  id: PositiveIntSchema,
+});
+
 export const SubmissionCreateSchema = z.object({
   contentId: ContentIdSchema,
   submissionType: SubmissionTypeSchema,
@@ -321,10 +368,30 @@ export const AiChatRequestSchema = z.object({
     .default([]),
 });
 
+/** A whole conversation keeps its first turn in question / answer and the rest in followUps. */
 export const AiChatSavedNoteCreateSchema = z.object({
   contentId: ContentIdSchema,
   question: AiChatQuestionSchema,
   answer: AiChatAnswerSchema,
+  followUps: z
+    .array(z.object({ question: AiChatQuestionSchema, answer: AiChatAnswerSchema }), {
+      message: "followUps は配列で指定してください",
+    })
+    .max(AI_CHAT_SAVED_CONVERSATION_MAX_TURNS - 1, {
+      message: `残せる会話は${AI_CHAT_SAVED_CONVERSATION_MAX_TURNS}往復までです`,
+    })
+    .optional(),
+});
+
+/** PATCH /api/ai-chat/saved-notes. A blank memo clears it (stored as NULL). */
+export const AiChatSavedNoteMemoSchema = z.object({
+  id: PositiveIntSchema,
+  memo: z
+    .string({ message: "メモは文字列で指定してください" })
+    .trim()
+    .max(AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH, {
+      message: `メモは${AI_CHAT_SAVED_NOTE_MEMO_MAX_LENGTH}文字以内で入力してください`,
+    }),
 });
 
 export const AiChatSavedNoteDeleteSchema = z.object({
@@ -559,6 +626,7 @@ const ThemeBaseSchema = z.object({
   description: OptionalNullableString,
   is_published: OptionalBoolean,
   is_coming_soon: OptionalBoolean,
+  ai_review_code_examples: OptionalBoolean,
   image_url: OptionalNullableString,
   theme_color: ThemeColorSchema,
 });
@@ -959,6 +1027,16 @@ export const BulkContentUpdateSchema = z.object({
   // The action-dependent check (required only for set_type) stays in buildPatch(), which
   // validates the value itself with isContentType(); here it is only accepted.
   contentType: z.unknown().optional(),
+});
+
+const BULK_PHASE_IDS_MESSAGE = `idsは1〜${MAX_BULK_PHASE_IDS}件の正の整数で指定してください`;
+
+export const BulkPhaseUpdateSchema = z.object({
+  ids: z
+    .array(PositiveIntSchema, { message: BULK_PHASE_IDS_MESSAGE })
+    .min(1, { message: BULK_PHASE_IDS_MESSAGE })
+    .max(MAX_BULK_PHASE_IDS, { message: BULK_PHASE_IDS_MESSAGE }),
+  action: BulkPhaseActionSchema,
 });
 
 // ==================== /api/manage/announcements ====================

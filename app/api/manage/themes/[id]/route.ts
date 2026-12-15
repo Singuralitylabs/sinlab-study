@@ -37,6 +37,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       insert_after_id,
       is_published,
       is_coming_soon,
+      ai_review_code_examples,
       image_url,
       theme_color,
     } = validation.data;
@@ -47,6 +48,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       insertAfterId: insert_after_id,
       is_published,
       is_coming_soon,
+      ai_review_code_examples,
       image_url,
       theme_color,
     });

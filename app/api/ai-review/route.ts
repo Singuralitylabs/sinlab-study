@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { GEMINI_MAX_CODE_LENGTH } from "@/app/constants/gemini";
+import { USER_STATUS } from "@/app/constants/user";
+import { runAfterResponse } from "@/app/lib/after-response";
 import { limitedDecision } from "@/app/lib/ai-review-limits";
 import { isCodeEquivalentToStarter, parseStarterFiles } from "@/app/lib/code-file-inputs";
 import { parseGradingRubric } from "@/app/lib/grading-schema";
@@ -16,6 +18,7 @@ import {
   ReviewGenerationError,
   type ReviewSubmission,
   resolveGeminiApiKey,
+  resolveGeminiKeyType,
 } from "@/app/services/api/gemini";
 import { isContentVisible } from "@/app/services/api/learning-server";
 import { saveContentProgress } from "@/app/services/api/progress-server";
@@ -25,12 +28,38 @@ import {
   createServerSupabaseClient,
 } from "@/app/services/api/supabase-server";
 import { requireLearnerApi } from "@/app/services/auth/admin-guard";
+import { notifyAiFailure } from "@/app/services/notifications/ai-failure-alert";
 
 // Next.js route segment config is statically analyzed as literals only, so this can't be a
 // constant. generateReview() caps all attempts + retry waits at GEMINI_TOTAL_BUDGET_MS
 // (app/constants/gemini.ts), so Gemini time never exceeds it; 60s (greater than the budget) leaves
 // headroom for DB round trips.
 export const maxDuration = 60;
+
+/**
+ * learning_themes.ai_review_code_examples for the exercise's theme, read with the learner's client
+ * (themes are not secret). A separate query so a failure here (or the column not yet migrated)
+ * only falls back to the column default (true) instead of failing the submission lookup.
+ */
+async function readThemeCodeExamples(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  contentId: number
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("learning_contents")
+    .select("phase:learning_phases(theme:learning_themes(ai_review_code_examples))")
+    .eq("id", contentId)
+    .maybeSingle();
+  if (error) {
+    console.error("テーマのAIレビュー設定の取得エラー:", error.message);
+    return true;
+  }
+  // The generated types have no relationship metadata, so the embed is typed as an array.
+  const phase = data?.phase as unknown as {
+    theme: { ai_review_code_examples: boolean } | null;
+  } | null;
+  return phase?.theme?.ai_review_code_examples !== false;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -48,6 +77,16 @@ export async function POST(request: NextRequest) {
 
     const apiKey = resolveGeminiApiKey(userStatus);
     if (!apiKey) {
+      // rejected / null get no key by design; only a learner who should have one means a missing env.
+      if (userStatus === USER_STATUS.ACTIVE || userStatus === USER_STATUS.TRIAL) {
+        await runAfterResponse(() =>
+          notifyAiFailure({
+            feature: "ai_review",
+            kind: "api_key_missing",
+            keyType: resolveGeminiKeyType(userStatus),
+          })
+        );
+      }
       return NextResponse.json({ error: "AIレビュー機能が設定されていません" }, { status: 503 });
     }
 
@@ -196,6 +235,7 @@ export async function POST(request: NextRequest) {
         gradingRubric: parseGradingRubric(rubricRow.grading_rubric),
         // starter_files is learner-visible (column grant); do not read it via service_role.
         starterFiles: parseStarterFiles(content.starter_files),
+        codeExamples: await readThemeCodeExamples(supabase, content.id),
         apiKey,
       });
 
@@ -290,6 +330,17 @@ export async function POST(request: NextRequest) {
         errorMessage,
         geminiError instanceof ReviewGenerationError ? geminiError.usage : undefined
       );
+
+      if (geminiError instanceof ReviewGenerationError) {
+        await runAfterResponse(() =>
+          notifyAiFailure({
+            feature: "ai_review",
+            kind: geminiError.failureKind,
+            keyType: resolveGeminiKeyType(userStatus),
+            status: geminiError.failureStatus,
+          })
+        );
+      }
 
       return NextResponse.json({ error: errorMessage }, { status: 502 });
     }

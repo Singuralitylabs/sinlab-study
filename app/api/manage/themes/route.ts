@@ -32,6 +32,7 @@ export async function POST(request: NextRequest) {
       insert_after_id,
       is_published,
       is_coming_soon,
+      ai_review_code_examples,
       image_url,
       theme_color,
     } = validation.data;
@@ -42,6 +43,7 @@ export async function POST(request: NextRequest) {
       insertAfterId: insert_after_id,
       is_published,
       is_coming_soon,
+      ai_review_code_examples,
       image_url,
       theme_color,
     });

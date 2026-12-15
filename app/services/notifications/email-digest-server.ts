@@ -41,9 +41,8 @@ import {
   orderContentsAcrossThemes,
 } from "@/app/lib/published-theme-tree";
 import {
-  countUnovercomeReviewItems,
-  deriveReviewListItems,
-  filterReviewItemsToVisibleContents,
+  buildReviewNoteStateByKey,
+  countVisibleToReview,
   type ReviewListSourceReview,
 } from "@/app/lib/review-list";
 import { isWebPushConfigured } from "@/app/lib/web-push-config";
@@ -363,11 +362,11 @@ async function fetchWeeklyStats(
 }
 
 /**
- * Unovercome review-list counts for weekly digest body lines. Cron has no user session, so this
- * reads ai_reviews.review_json via service_role with an explicit user_id filter (documented
- * exception in specification.md 10.7 / 15.5 — not a student delivery path). Fail-soft: log and
- * return 0 counts so a review_json read failure cannot abort the whole digest. Counts only items
- * on published/visible contents (same filter as /review-list).
+ * To-review counts for weekly digest body lines. Cron has no user session, so this reads
+ * ai_reviews.review_json and review_notes.understood_at / reopened_at via service_role with an explicit user_id
+ * filter (documented exception in specification.md 10.7 / 15.5 — not a student delivery path).
+ * Fail-soft: log and return 0 counts so a read failure cannot abort the whole digest. Counts only
+ * items on published/visible contents (same filter and count as /review-list).
  */
 async function fetchUnovercomeReviewCountsByUser(
   supabase: AdminClient,
@@ -426,20 +425,59 @@ async function fetchUnovercomeReviewCountsByUser(
       reviewsByUser.set(row.user_id, list);
     }
 
+    type DigestNoteRow = {
+      user_id: number;
+      content_id: number;
+      requirement_key: string | null;
+      understood_at: string | null;
+      reopened_at: string | null;
+    };
+    // Memo text is not read: only the learner's 「理解した」 / 「要復習に戻す」 change the count.
+    const noteRows = await fetchForUserIds<DigestNoteRow>(
+      userIds,
+      (ids, from, to) =>
+        supabase
+          .from("review_notes")
+          .select("user_id, content_id, requirement_key, understood_at, reopened_at")
+          .in("user_id", ids)
+          .or("understood_at.not.is.null,reopened_at.not.is.null")
+          .order("id")
+          .range(from, to) as unknown as PromiseLike<Page<DigestNoteRow>>
+    );
+    const notesByUser = new Map<number, DigestNoteRow[]>();
+    for (const row of noteRows) {
+      const list = notesByUser.get(row.user_id) ?? [];
+      list.push(row);
+      notesByUser.set(row.user_id, list);
+    }
+
+    // Same fallback as the app (fetchReviewListManualStatusSince): unreadable means "now".
+    const { data: since, error: sinceError } = await supabase.rpc(
+      "review_list_manual_status_since"
+    );
+    if (sinceError) {
+      console.error("[定期メール] 復習リストの基準時刻の取得エラー:", sinceError.message);
+    }
+    const manualStatusSince = typeof since === "string" ? since : new Date().toISOString();
+
     for (const user of users) {
       const visibleIds = new Set(
         visibleContentsFor(contents, user.status).map((content) => content.id)
       );
-      const items = filterReviewItemsToVisibleContents(
-        deriveReviewListItems(reviewsByUser.get(user.userId) ?? []),
-        visibleIds
+      counts.set(
+        user.userId,
+        countVisibleToReview(
+          reviewsByUser.get(user.userId) ?? [],
+          visibleIds,
+          buildReviewNoteStateByKey(notesByUser.get(user.userId) ?? []),
+          manualStatusSince
+        )
       );
-      counts.set(user.userId, countUnovercomeReviewItems(items));
     }
     return counts;
   } catch (error) {
     console.error(
-      "[定期メール] 復習リスト未克服件数の取得に失敗したため 0 件として続行します:",
+      "[定期メール] 復習リストの要復習件数の取得に失敗したため 0 件として続行します:",
       error
     );
     return counts;

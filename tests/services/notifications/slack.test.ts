@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SLACK_WEBHOOK_TIMEOUT_MS } from "@/app/constants/notifications";
 import {
+  sendSlackAiFailureNotification,
+  sendSlackAiFailureSummaryNotification,
   sendSlackFeedbackNotification,
   sendSlackNewUserNotification,
   sendSlackPaymentFailedNotification,
@@ -166,5 +168,69 @@ describe("sendSlackFeedbackNotification", () => {
     };
     const header = payload.blocks.find((b) => b.type === "header");
     expect(header?.text?.text).toBe("📝 プランの相談が届きました");
+  });
+});
+
+describe("sendSlackAiFailureNotification", () => {
+  const params = {
+    featureLabel: "AIレビュー",
+    kindLabel: "APIキーが無効です",
+    action: "キーを確かめてください。",
+    keyTypeLabel: "会員用（GEMINI_API_KEY）",
+    status: 400,
+    suppressed: 3,
+    environment: "study.example.com",
+  };
+
+  it("機能・内容・キー種別・ステータス・環境・抑えた件数を載せる", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendSlackAiFailureNotification(params);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const text = JSON.stringify(body);
+    for (const value of ["AIレビュー", "APIキーが無効です", "会員用", "400", "study.example.com"]) {
+      expect(text).toContain(value);
+    }
+    expect(text).toContain("ほかに 3 件");
+  });
+
+  it("件数0なら件数の文は出さず、不明（null）ならその旨を出す", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendSlackAiFailureNotification({ ...params, suppressed: 0, status: null });
+    const first = JSON.stringify(JSON.parse(fetchMock.mock.calls[0][1].body));
+    expect(first).not.toContain("ほかに");
+
+    await sendSlackAiFailureNotification({ ...params, suppressed: null });
+    const second = JSON.stringify(JSON.parse(fetchMock.mock.calls[1][1].body));
+    expect(second).toContain("重複の確認に失敗");
+  });
+
+  it("送信が失敗しても呼び出し元へ伝播しない", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network")));
+    await expect(sendSlackAiFailureNotification(params)).resolves.toBeUndefined();
+  });
+});
+
+describe("sendSlackAiFailureSummaryNotification", () => {
+  it("対象日と機能ごとの件数を載せる", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendSlackAiFailureSummaryNotification({
+      date: "2026-12-03",
+      reviewFailures: 2,
+      chatFailures: 5,
+      environment: "study.example.com",
+    });
+
+    const text = JSON.stringify(JSON.parse(fetchMock.mock.calls[0][1].body));
+    expect(text).toContain("2026-12-03");
+    expect(text).toContain("2 件");
+    expect(text).toContain("5 件");
   });
 });

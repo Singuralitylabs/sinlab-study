@@ -3,7 +3,7 @@
 import { Bot, ChevronDown, ChevronUp, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { asReviewJson, resolvePassDisplay } from "@/app/lib/grading";
-import type { AIReviewListItem } from "@/app/types";
+import type { AIReviewListItem, CodeFile } from "@/app/types";
 import { Button } from "@/components/ui/button";
 import { PassBadge, ScoreBadge, ScoreKindBadge } from "./AIReviewStatusBadge";
 import { MarkdownRenderer } from "./MarkdownRenderer";
@@ -17,6 +17,8 @@ export interface AIReviewDisplayProps {
   /** Enables review-list cues / memo fields on partial and unmet requirements. */
   contentId?: number;
   memosByKey?: Readonly<Record<string, string | null>>;
+  /** Files of the reviewed submission; enables the code excerpts under 指摘箇所. */
+  codeFiles?: readonly CodeFile[] | null;
 }
 
 export function AIReviewDisplay({
@@ -26,6 +28,7 @@ export function AIReviewDisplay({
   defaultExpanded = false,
   contentId,
   memosByKey,
+  codeFiles,
 }: AIReviewDisplayProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
@@ -116,6 +119,7 @@ export function AIReviewDisplay({
             score={review.overall_score}
             contentId={contentId}
             memosByKey={memosByKey}
+            codeFiles={codeFiles}
           />
         </div>
       )}

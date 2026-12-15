@@ -195,6 +195,9 @@ export function ThemeForm({
   const initialInsertAfterId = useRef(insertAfterId);
   const [isPublished, setIsPublished] = useState(initialData?.is_published ?? false);
   const [isComingSoon, setIsComingSoon] = useState(initialData?.is_coming_soon ?? false);
+  const [aiReviewCodeExamples, setAiReviewCodeExamples] = useState(
+    initialData?.ai_review_code_examples ?? true
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -220,6 +223,7 @@ export function ThemeForm({
           : insertAfterId,
       is_published: isPublished,
       is_coming_soon: isComingSoon,
+      ai_review_code_examples: aiReviewCodeExamples,
     };
 
     try {
@@ -425,6 +429,22 @@ export function ThemeForm({
           {isPublished
             ? "公開中のテーマでは使いません（非公開に戻したときに使われます）。"
             : "非公開の間、受講者の学習コンテンツ一覧に「coming soon...」として名前と説明だけを表示します。開くことはできません。"}
+        </p>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <input
+            id="aiReviewCodeExamples"
+            type="checkbox"
+            checked={aiReviewCodeExamples}
+            onChange={(e) => setAiReviewCodeExamples(e.target.checked)}
+            className="h-4 w-4 rounded border-input"
+          />
+          <Label htmlFor="aiReviewCodeExamples">AIレビューの直し方のヒントでコード例を示す</Label>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          受講生がコードを手で書かないテーマ（AIにコードを作らせる講座など）では外してください。外すと、コード例の代わりにAIへの頼み方と確かめ方を示します。
         </p>
       </div>
 

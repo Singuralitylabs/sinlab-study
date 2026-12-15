@@ -435,6 +435,7 @@ export async function createTheme(theme: {
   insertAfterId: number | null;
   is_published?: boolean;
   is_coming_soon?: boolean;
+  ai_review_code_examples?: boolean;
   image_url?: string | null;
   theme_color?: string | null;
 }): Promise<{ data: LearningTheme | null; error: PostgrestError | null }> {
@@ -459,6 +460,7 @@ export async function createTheme(theme: {
       description: theme.description,
       is_published: theme.is_published,
       is_coming_soon: theme.is_coming_soon,
+      ai_review_code_examples: theme.ai_review_code_examples,
       image_url: theme.image_url,
       theme_color: theme.theme_color,
       display_order: displayOrder,
@@ -744,6 +746,31 @@ export async function updatePhase(
   }
 
   return { error: null };
+}
+
+/**
+ * Toggles only is_published. Contents keep their own flags, so republishing a phase restores what
+ * learners saw before. Runs on the user client so the learning_phases UPDATE policy still applies.
+ */
+export async function bulkUpdatePhasesPublished(
+  ids: number[],
+  isPublished: boolean
+): Promise<{ error: PostgrestError | null; updated: number }> {
+  const supabase = await createServerSupabaseClient();
+
+  const { data, error } = await supabase
+    .from("learning_phases")
+    .update({ is_published: isPublished })
+    .in("id", ids)
+    .eq("is_deleted", false)
+    .select("id");
+
+  if (error) {
+    console.error("フェーズ一括更新エラー:", error.message);
+    return { error, updated: 0 };
+  }
+
+  return { error: null, updated: data?.length ?? 0 };
 }
 
 export async function deletePhase(

@@ -1,6 +1,6 @@
 -- Asserts EXECUTE privileges of public functions against the real ACLs that
 -- supabase/migrations/ produce. Expected values mirror docs/database.md
--- (3.7, 3.8, 3.18, 5.2, 6.2, 6.15, 6.17, 6.18). Run with `supabase test db`.
+-- (3.7, 3.8, 3.18, 5.2, 6.2, 6.15, 6.17, 6.18, 6.24). Run with `supabase test db`.
 --
 -- service_role is asserted only where the docs name it. Functions documented as
 -- "internal" keep Supabase's default grant to service_role, which is not part of the contract.
@@ -28,6 +28,9 @@ from (
     ('public.claim_ai_chat(integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer)', 'anon', false),
     ('public.claim_ai_chat(integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer)', 'authenticated', false),
     ('public.claim_ai_chat(integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer)', 'service_role', true),
+    ('public.claim_ops_alert(text, integer)', 'anon', false),
+    ('public.claim_ops_alert(text, integer)', 'authenticated', false),
+    ('public.claim_ops_alert(text, integer)', 'service_role', true),
     ('public.claim_ai_review(integer, integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer, integer)', 'anon', false),
     ('public.claim_ai_review(integer, integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer, integer)', 'authenticated', false),
     ('public.claim_ai_review(integer, integer, integer, text, timestamp with time zone, timestamp with time zone, integer, integer, integer)', 'service_role', true),
@@ -112,7 +115,11 @@ from (
     ('public.get_user_status()', 'service_role', true),
     ('public.get_user_membership_type()', 'anon', false),
     ('public.get_user_membership_type()', 'authenticated', true),
-    ('public.get_user_membership_type()', 'service_role', true)
+    ('public.get_user_membership_type()', 'service_role', true),
+    -- Review list: release-time constant read by signed-in learners and the email digest
+    ('public.review_list_manual_status_since()', 'anon', false),
+    ('public.review_list_manual_status_since()', 'authenticated', true),
+    ('public.review_list_manual_status_since()', 'service_role', true)
 ) as t(signature, role_name, expected);
 
 -- update_updated_at_column() is a trigger function whose EXECUTE roles docs/database.md does not
@@ -138,6 +145,7 @@ select is(
     'claim_ai_review(integer,integer,integer,text,timestamp with time zone,timestamp with time zone,integer,integer,integer)',
     'claim_email_test_send(integer,timestamp with time zone,integer)',
     'claim_notification_email_confirm(integer,text,timestamp with time zone,integer)',
+    'claim_ops_alert(text,integer)',
     'content_requires_review_pass(integer)',
     'content_review_pass_unachievable(integer)',
     'content_visible_to_caller(integer,text)',
@@ -163,6 +171,7 @@ select is(
     'quiz_question_revision(text,text,text[])',
     'record_content_view(integer,integer)',
     'replace_quiz_questions(integer,jsonb)',
+    'review_list_manual_status_since()',
     'stamp_stripe_subscription_funnel_times()',
     'update_updated_at_column()'
   ]::text[],

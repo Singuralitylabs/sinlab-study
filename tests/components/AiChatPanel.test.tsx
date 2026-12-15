@@ -209,4 +209,93 @@ describe("AiChatPanel", () => {
     expect(buttonByText("復習リストに残す")).toBeUndefined();
     expect(container.textContent).not.toContain("「復習リストに残す」で保存してね");
   });
+
+  const usageReply = {
+    status: 200,
+    body: { usage: { remaining: 18, limit: 20, period: "daily", resetsAt: "x" } },
+  };
+
+  it("シンラビに聞く: 質問文を入れて開くが、送るまで何も送らない", async () => {
+    const calls = stubFetch({ "GET /api/ai-chat/usage": [usageReply] });
+    await act(async () => {
+      root.render(
+        <AiChatPanel
+          contentId={10}
+          contentType="exercise"
+          stripeEnabled
+          canSave
+          initialQuestion="AIレビューで「入力チェック」が未達成だったよ。"
+        />
+      );
+    });
+    const textarea = container.querySelector("textarea") as HTMLTextAreaElement;
+    expect(textarea.value).toBe("AIレビューで「入力チェック」が未達成だったよ。");
+    expect(calls.filter((c) => c.url === "/api/ai-chat")).toHaveLength(0);
+  });
+
+  it("続けて聞く: 残した会話を出して履歴に入れ、その往復には保存ボタンを出さない", async () => {
+    const calls = stubFetch({
+      "GET /api/ai-chat/usage": [usageReply],
+      "POST /api/ai-chat": [{ status: 200, body: { answer: "続きの回答", remaining: 17 } }],
+    });
+    await act(async () => {
+      root.render(
+        <AiChatPanel
+          contentId={10}
+          contentType="text"
+          stripeEnabled
+          canSave
+          initialTurns={[
+            { question: "前の質問", answer: "前の回答" },
+            { question: "前の質問2", answer: "前の回答2" },
+          ]}
+        />
+      );
+    });
+    expect(container.textContent).toContain("前の質問");
+    expect(container.textContent).toContain("前の回答");
+    expect(buttonByText("復習リストに残す")).toBeUndefined();
+    // Two restored turns alone must not offer a second copy of the same saved conversation.
+    expect(buttonByText("この会話をまとめて残す")).toBeUndefined();
+
+    await typeQuestion("続きの質問");
+    await submit();
+    const sent = calls.find((c) => c.url === "/api/ai-chat");
+    expect(JSON.parse(String(sent?.init?.body)).history).toEqual([
+      { role: "user", content: "前の質問" },
+      { role: "assistant", content: "前の回答" },
+      { role: "user", content: "前の質問2" },
+      { role: "assistant", content: "前の回答2" },
+    ]);
+    expect(buttonByText("復習リストに残す")).toBeDefined();
+    expect(buttonByText("この会話をまとめて残す")).toBeDefined();
+  });
+
+  it("2往復以上なら会話をまとめて1件で残せる", async () => {
+    const calls = stubFetch({
+      "GET /api/ai-chat/usage": [usageReply],
+      "POST /api/ai-chat": [
+        { status: 200, body: { answer: "回答1", remaining: 17 } },
+        { status: 200, body: { answer: "回答2", remaining: 16 } },
+      ],
+      "POST /api/ai-chat/saved-notes": [{ status: 200, body: { note: { id: 1 } } }],
+    });
+    await render();
+    await click(buttonByText("シンラビに相談"));
+    await typeQuestion("質問1");
+    await submit();
+    expect(buttonByText("この会話をまとめて残す")).toBeUndefined();
+    await typeQuestion("質問2");
+    await submit();
+    expect(container.textContent).toContain("2往復を1件として残すよ");
+    await click(buttonByText("この会話をまとめて残す"));
+    const saved = calls.find((c) => c.url === "/api/ai-chat/saved-notes");
+    expect(JSON.parse(String(saved?.init?.body))).toEqual({
+      contentId: 10,
+      question: "質問1",
+      answer: "回答1",
+      followUps: [{ question: "質問2", answer: "回答2" }],
+    });
+    expect(container.textContent).toContain("会話を残しました");
+  });
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSavedChatNoteViews } from "@/app/lib/ai-chat-saved-notes";
+import {
+  buildSavedChatNoteViews,
+  parseSavedChatFollowUps,
+  savedChatNoteTurns,
+} from "@/app/lib/ai-chat-saved-notes";
 
 const meta = (title: string, themeId: number) => ({
   title,
@@ -30,5 +34,25 @@ describe("buildSavedChatNoteViews", () => {
     );
     expect(views.map((v) => v.id)).toEqual([3, 2, 1]);
     expect(views[0]).toMatchObject({ contentTitle: "A", themeName: "テーマ1", question: "q3" });
+  });
+});
+
+describe("保存した会話", () => {
+  it("follow_ups は形の合う往復だけを読み、最初の往復の後ろにつなぐ", () => {
+    const followUps = parseSavedChatFollowUps([
+      { question: "q2", answer: "a2" },
+      { question: "q3" },
+      "x",
+      { question: "q4", answer: "a4" },
+    ]);
+    expect(followUps).toEqual([
+      { question: "q2", answer: "a2" },
+      { question: "q4", answer: "a4" },
+    ]);
+    expect(parseSavedChatFollowUps(null)).toEqual([]);
+    expect(savedChatNoteTurns({ question: "q1", answer: "a1", followUps })).toEqual([
+      { question: "q1", answer: "a1" },
+      ...followUps,
+    ]);
   });
 });

@@ -5,6 +5,7 @@ vi.mock("@/app/services/auth/server-auth");
 vi.mock("@/app/services/api/learning-server");
 vi.mock("@/app/services/api/supabase-server");
 vi.mock("@/app/services/api/ai-chat-server");
+vi.mock("@/app/services/notifications/ai-failure-alert");
 vi.mock("@/app/services/api/gemini", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/app/services/api/gemini")>();
   return { ...actual, generateChatReply: vi.fn(), resolveGeminiApiKey: vi.fn() };
@@ -35,6 +36,7 @@ import {
   createServerSupabaseClient,
 } from "@/app/services/api/supabase-server";
 import { getServerAuth } from "@/app/services/auth/server-auth";
+import { notifyAiFailure } from "@/app/services/notifications/ai-failure-alert";
 
 const memberAuth = {
   user: { id: "auth-uuid-member" },
@@ -116,6 +118,7 @@ describe("POST /api/ai-chat - 有効・無効と認可", () => {
     expect(res.status).toBe(503);
     expect(getServerAuth).not.toHaveBeenCalled();
     expect(claimAIChat).not.toHaveBeenCalled();
+    expect(notifyAiFailure).not.toHaveBeenCalled();
   });
 
   it("未認証は 401", async () => {
@@ -144,6 +147,11 @@ describe("POST /api/ai-chat - 有効・無効と認可", () => {
   it("キーが無いと 503", async () => {
     vi.mocked(resolveGeminiApiKey).mockReturnValue(undefined);
     expect((await post(valid)).status).toBe(503);
+    expect(notifyAiFailure).toHaveBeenCalledWith({
+      feature: "ai_chat",
+      kind: "api_key_missing",
+      keyType: "member",
+    });
   });
 
   it("見られないコンテンツは 403 で枠を確保しない", async () => {
@@ -257,6 +265,13 @@ describe("POST /api/ai-chat - 回数制限と Gemini", () => {
     expect(failAIChatUsage).toHaveBeenCalledWith(7, usage);
     expect(completeAIChatUsage).not.toHaveBeenCalled();
     expectNoTextInLogs();
+    expect(notifyAiFailure).toHaveBeenCalledWith({
+      feature: "ai_chat",
+      kind: "invalid_response",
+      keyType: "member",
+      status: null,
+    });
+    expect(JSON.stringify(vi.mocked(notifyAiFailure).mock.calls)).not.toContain(SECRET_QUESTION);
   });
 
   it("前の質問の回答待ちなら 409 で Gemini を呼ばない", async () => {

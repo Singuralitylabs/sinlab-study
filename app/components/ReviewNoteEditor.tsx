@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-async function putReviewNote(body: {
+export async function putReviewNote(body: {
   contentId: number;
   requirementKey: string | null;
   memo?: string | null;
@@ -30,12 +30,20 @@ export function ReviewNoteMemoField({
   initialMemo,
   placeholder = "一言メモ",
   className,
+  onSaved,
+  onDone,
+  autoFocus = false,
 }: {
   contentId: number;
   requirementKey: string | null;
   initialMemo: string | null;
   placeholder?: string;
   className?: string;
+  /** Lets a parent that re-mounts this field (tab switch) keep the saved text. */
+  onSaved?: (memo: string | null) => void;
+  /** Shows 「完了」: closes only after unsaved text is saved, so a failed save stays visible. */
+  onDone?: () => void;
+  autoFocus?: boolean;
 }) {
   const [memo, setMemo] = useState(initialMemo ?? "");
   // Compare blur against the last successful save, not mount-time props (empty → "x" → empty
@@ -51,10 +59,10 @@ export function ReviewNoteMemoField({
     setLastSavedMemo(next);
   }, [initialMemo]);
 
-  async function save(next: string) {
+  async function save(next: string): Promise<boolean> {
     if (next.length > REVIEW_NOTE_MEMO_MAX_LENGTH) {
       setError(`${REVIEW_NOTE_MEMO_MAX_LENGTH}文字以内で入力してください`);
-      return;
+      return false;
     }
     setSaving(true);
     setError(null);
@@ -66,11 +74,13 @@ export function ReviewNoteMemoField({
     setSaving(false);
     if (!result.ok) {
       setError(result.error);
-      return;
+      return false;
     }
     setLastSavedMemo(next);
+    onSaved?.(next === "" ? null : next);
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1200);
+    return true;
   }
 
   return (
@@ -81,6 +91,7 @@ export function ReviewNoteMemoField({
         rows={2}
         maxLength={REVIEW_NOTE_MEMO_MAX_LENGTH}
         disabled={saving}
+        autoFocus={autoFocus}
         onChange={(event) => setMemo(event.target.value)}
         onBlur={() => {
           if (memo !== lastSavedMemo) {
@@ -94,7 +105,38 @@ export function ReviewNoteMemoField({
           {memo.length}/{REVIEW_NOTE_MEMO_MAX_LENGTH}
           {saving ? " · 保存中…" : savedFlash ? " · 保存しました" : null}
         </span>
-        {error && <span className="text-destructive">{error}</span>}
+        <span className="flex items-center gap-2">
+          {error && <span className="text-destructive">{error}</span>}
+          {lastSavedMemo !== "" && !saving && (
+            <button
+              type="button"
+              className="underline-offset-2 hover:text-foreground hover:underline"
+              // Keep focus in the textarea: its blur would save the typed text first and remove
+              // this button before the click lands.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setMemo("");
+                void save("");
+              }}
+            >
+              メモを消す
+            </button>
+          )}
+          {onDone && (
+            <button
+              type="button"
+              disabled={saving}
+              className="font-medium text-primary underline-offset-2 hover:underline"
+              // Same as above: without this the blur save and this save would both run.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={async () => {
+                if (memo === lastSavedMemo || (await save(memo))) onDone();
+              }}
+            >
+              完了
+            </button>
+          )}
+        </span>
       </div>
     </div>
   );

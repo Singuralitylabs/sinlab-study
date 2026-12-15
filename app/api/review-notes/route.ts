@@ -9,6 +9,30 @@ import { createServerSupabaseClient } from "@/app/services/api/supabase-server";
 import { requireLearnerApi } from "@/app/services/auth/admin-guard";
 
 /**
+ * 「理解した」 sets understood_at, 「要復習に戻す」 sets reopened_at; each clears the other, so the row
+ * always says which one the learner chose last (resolveReviewItemState in app/lib/review-list.ts).
+ */
+function choicePatch(
+  memo: string | null | undefined,
+  understood: boolean | undefined
+): { memo?: string | null; understood_at?: string | null; reopened_at?: string | null } {
+  const patch: {
+    memo?: string | null;
+    understood_at?: string | null;
+    reopened_at?: string | null;
+  } = {};
+  if (memo !== undefined) {
+    patch.memo = memo;
+  }
+  if (understood !== undefined) {
+    const now = new Date().toISOString();
+    patch.understood_at = understood ? now : null;
+    patch.reopened_at = understood ? null : now;
+  }
+  return patch;
+}
+
+/**
  * Upsert the caller's review note. Manual select→update/insert because the unique index uses
  * COALESCE(requirement_key, '') and PostgREST onConflict cannot target expression indexes.
  */
@@ -49,16 +73,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "復習メモの保存に失敗しました" }, { status: 500 });
     }
 
-    const patch: {
-      memo?: string | null;
-      understood_at?: string | null;
-    } = {};
-    if (memo !== undefined) {
-      patch.memo = memo;
-    }
-    if (understood !== undefined) {
-      patch.understood_at = understood ? new Date().toISOString() : null;
-    }
+    const patch = choicePatch(memo, understood);
 
     if (existing) {
       const { data, error } = await supabase
@@ -66,7 +81,7 @@ export async function PUT(request: NextRequest) {
         .update(patch)
         .eq("id", existing.id)
         .eq("user_id", userId)
-        .select("id, content_id, requirement_key, memo, understood_at, updated_at")
+        .select("id, content_id, requirement_key, memo, understood_at, reopened_at, updated_at")
         .single();
       if (error) {
         console.error("復習メモ更新エラー:", error.message);
@@ -82,9 +97,9 @@ export async function PUT(request: NextRequest) {
         content_id: contentId,
         requirement_key: requirementKey,
         memo: memo ?? null,
-        understood_at: understood ? new Date().toISOString() : null,
+        ...choicePatch(undefined, understood),
       })
-      .select("id, content_id, requirement_key, memo, understood_at, updated_at")
+      .select("id, content_id, requirement_key, memo, understood_at, reopened_at, updated_at")
       .single();
 
     // Concurrent blur + understood on a new note: both SELECTs miss, one INSERT wins with 23505.
@@ -106,22 +121,13 @@ export async function PUT(request: NextRequest) {
         );
         return NextResponse.json({ error: "復習メモの保存に失敗しました" }, { status: 500 });
       }
-      const retryPatch: {
-        memo?: string | null;
-        understood_at?: string | null;
-      } = {};
-      if (memo !== undefined) {
-        retryPatch.memo = memo;
-      }
-      if (understood !== undefined) {
-        retryPatch.understood_at = understood ? new Date().toISOString() : null;
-      }
+      const retryPatch = choicePatch(memo, understood);
       const { data: updated, error: retryUpdateError } = await supabase
         .from("review_notes")
         .update(retryPatch)
         .eq("id", raced.id)
         .eq("user_id", userId)
-        .select("id, content_id, requirement_key, memo, understood_at, updated_at")
+        .select("id, content_id, requirement_key, memo, understood_at, reopened_at, updated_at")
         .single();
       if (retryUpdateError) {
         console.error("復習メモ作成競合後の更新エラー:", retryUpdateError.message);

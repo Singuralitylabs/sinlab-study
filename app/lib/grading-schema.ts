@@ -145,16 +145,20 @@ export function nextGradingRubric(
 
 const ReviewTextSchema = z.string().trim().min(1);
 
+// hint and annotations are checked loosely here and cleaned up by normalizeHint() /
+// normalizeAnnotations(): a bad extra must not fail the review and trigger a billed regeneration.
 const ReviewRequirementBaseSchema = z.object({
   key: RequirementKeySchema,
   status: RequirementStatusSchema,
   comment: ReviewTextSchema,
+  hint: z.unknown().optional(),
 });
 
 const ReviewBodySchema = z.object({
   code_quality: z.object({ level: QualityLevelSchema, comment: ReviewTextSchema }),
   suggestions: z.array(ReviewTextSchema).max(REVIEW_MAX_SUGGESTIONS),
   advice: ReviewTextSchema,
+  annotations: z.unknown().optional(),
 });
 
 /** AI output when a rubric exists: only keys, never names (the code fills names in). */

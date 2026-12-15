@@ -758,6 +758,48 @@ export async function fetchVisibleContentForChat(
   };
 }
 
+export interface VisibleContentForReviewList {
+  id: number;
+  content_type: ContentType;
+  text_content: string | null;
+  exercise_instructions: string | null;
+  code_language: string;
+}
+
+/**
+ * Same published-hierarchy filters as isContentVisible() (null = invisible), with what the review
+ * list opens in place (#624). Normal client: RLS also hides trial-locked contents, and the model
+ * answer / rubric columns are not granted to learners (the answer goes through its RPC).
+ */
+export async function fetchVisibleContentForReviewList(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  contentId: number
+): Promise<VisibleContentForReviewList | null> {
+  const { data, error } = await applyVisibleHierarchyFilters(
+    supabase
+      .from("learning_contents")
+      .select(
+        "id, content_type, text_content, exercise_instructions, code_language, phase:learning_phases!inner(theme:learning_themes!inner(id))"
+      )
+      .eq("id", contentId)
+  ).maybeSingle();
+
+  if (error) {
+    console.error("コンテンツ可視性チェックエラー:", error.message);
+  }
+  if (!data) {
+    return null;
+  }
+
+  return {
+    id: data.id,
+    content_type: data.content_type as ContentType,
+    text_content: data.text_content,
+    exercise_instructions: data.exercise_instructions,
+    code_language: data.code_language,
+  };
+}
+
 /**
  * Whether the content and its phase / theme are all published and not deleted. Used in
  * admin / maintainer preview for the "unpublished" badge and for showing the complete button /

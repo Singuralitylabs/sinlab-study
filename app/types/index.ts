@@ -76,6 +76,20 @@ export type ReviewRequirementResult = {
   name?: string;
   status: RequirementStatus;
   comment: string;
+  /** Markdown fix hint, only on partial / unmet (#610). Absent on older reviews. */
+  hint?: string;
+};
+
+/**
+ * One marked range in the submitted code (#610). `file` is the label the prompt used
+ * (`reviewFileLabel()`), lines are 1-based and inclusive.
+ */
+export type ReviewAnnotation = {
+  file: string;
+  start_line: number;
+  end_line: number;
+  comment: string;
+  requirement_key?: string;
 };
 
 export type ReviewJson = {
@@ -83,6 +97,8 @@ export type ReviewJson = {
   code_quality: { level: QualityLevel; comment: string };
   suggestions: string[];
   advice: string;
+  /** Absent on reviews made before #610 and on URL submissions. */
+  annotations?: ReviewAnnotation[];
 };
 
 /**

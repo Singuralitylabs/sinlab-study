@@ -39,6 +39,7 @@ import {
   GRADING_RUBRIC_DRAFT_MIN_REQUIREMENTS,
   QUALITY_LEVELS,
   REQUIREMENT_STATUSES,
+  REVIEW_MAX_ANNOTATIONS,
   REVIEW_MAX_SUGGESTIONS,
 } from "@/app/constants/grading";
 import { USER_STATUS } from "@/app/constants/user";
@@ -50,6 +51,12 @@ import {
   UrlReviewSchema,
 } from "@/app/lib/grading-schema";
 import { fenceFor } from "@/app/lib/prompt-fence";
+import {
+  normalizeAnnotations,
+  normalizeHint,
+  reviewFileLabel,
+  splitCodeLines,
+} from "@/app/lib/review-annotations";
 import { addTokenCount, type TokenUsage } from "@/app/lib/token-usage";
 import type { CodeFile, GradingRubric, ReviewJson, ScoreKind, UserStatusType } from "@/app/types";
 
@@ -59,7 +66,9 @@ export const SYSTEM_PROMPT = `Web技術講座のAI採点アシスタントです
 - code_quality.level はコードの構造・命名・ベストプラクティスから good / fair / poor のいずれかで判定し、根拠を comment に書く
 - suggestions は改善提案を最大${REVIEW_MAX_SUGGESTIONS}件（要点のみ。コード例は必要な場合のみ）
 - advice は次のステップを1〜2文で書く
-- 次の違いだけでは、要件の判定もコード品質も下げず、suggestions にも挙げない: 表示する文字列・コメントの中の全角/半角や、意味が同じ文言の違い、空白・改行、HTML の属性値・CSS・JavaScript の文字列を囲む ' と " の違い、省略しても動くセミコロン、指定のない変数名のうち意味が読める名前の違い。文法や処理の理解、課題の指示に沿った動作を中心に評価する
+- annotations には、提出コードの中で要件が partial / unmet になった原因の箇所や、直すとよい箇所を最大${REVIEW_MAX_ANNOTATIONS}件挙げる。file は提出コードの見出しのファイル名、start_line / end_line は各行の先頭の「行番号 | 」の番号（この番号はコードの一部ではない）、comment は何が問題でどう直すかを1文で書き、関係する要件があれば requirement_key にその key を入れる。直す箇所がなければ空の配列にする
+- hint は status が partial / unmet の要件にだけ書き、met の要件には書かない。直し方の手がかりを、該当箇所だけの短いコード例（10行以内のコードブロック）か、画面操作・設定・コマンドが関わる場合は5手順以内の番号付きの手順で示す。答え全体やファイル全体の書き直しは書かない
+- 次の違いだけでは、要件の判定もコード品質も下げず、suggestions・annotations にも挙げない: 表示する文字列・コメントの中の全角/半角や、意味が同じ文言の違い、空白・改行、HTML の属性値・CSS・JavaScript の文字列を囲む ' と " の違い、省略しても動くセミコロン、指定のない変数名のうち意味が読める名前の違い。文法や処理の理解、課題の指示に沿った動作を中心に評価する
 - ただし次は通常どおり判定に反映する: コードの構文や動作が変わるもの（文字列の中身が識別子・セレクタ・イベント名として使われる場合、文字列・コメントの外の全角記号、必要なセミコロンの欠落、JSON の引用符、YAML・Python などインデントで構造が決まる記法のインデント、シェルなど空白に意味がある記法の空白、\${} を使うときのバッククォートなど記法で決まっているもの）、意味が読めない名前（命名の改善提案は可）、課題が指定した関数名・変数名・ファイル名、採点基準が「表記も含めて」と求めている文字列、指示と明らかに異なる意味の出力や動作
 - 点数・合否・パーセンテージは出力しない（点数はシステムが判定ラベルから計算する）`;
 
@@ -79,16 +88,42 @@ export interface ReviewResult extends TokenUsage {
 }
 
 /**
+ * Why the last Gemini call failed, from the status the chain stopped on. Only the operator-fixable
+ * kinds (key, billing, quota, removed model, malformed request) raise a Slack alert
+ * (isAlertableGeminiFailure); the rest are transient or the model's own output.
+ */
+export type GeminiFailureKind =
+  | "api_key_invalid"
+  | "permission_or_billing"
+  | "quota_exceeded"
+  | "model_not_found"
+  | "bad_request"
+  | "overloaded"
+  | "timeout"
+  | "invalid_response"
+  | "unknown";
+
+/**
  * Carries the tokens already billed so a failed review row can record them (a failed attempt is
- * still charged).
+ * still charged), plus the failure kind and HTTP status for the operator alert. The message stays
+ * the learner-facing text.
  */
 export class ReviewGenerationError extends Error {
   readonly usage: TokenUsage;
+  readonly failureKind: GeminiFailureKind;
+  readonly failureStatus: number | null;
 
-  constructor(message: string, usage: TokenUsage) {
+  constructor(
+    message: string,
+    usage: TokenUsage,
+    failureKind: GeminiFailureKind = "invalid_response",
+    failureStatus: number | null = null
+  ) {
     super(message);
     this.name = "ReviewGenerationError";
     this.usage = usage;
+    this.failureKind = failureKind;
+    this.failureStatus = failureStatus;
   }
 }
 
@@ -103,6 +138,11 @@ export interface GenerateReviewParams {
   gradingRubric?: GradingRubric | null;
   /** Learner-visible starter; when set, the prompt asks the model to focus on changes beyond it. */
   starterFiles?: CodeFile[] | null;
+  /**
+   * learning_themes.ai_review_code_examples. false for themes where learners don't write code by
+   * hand (AI駆動開発): hints then describe what to ask the AI instead of showing code. Default true.
+   */
+  codeExamples?: boolean;
   apiKey: string;
   /**
    * Dry-run only. Pins one model so a fallback does not mix graders in a comparison.
@@ -127,31 +167,83 @@ export function resolveGeminiApiKey(userStatus: UserStatusType | null): string |
   return undefined;
 }
 
-// Applied per file in the multi-file branch too: codeFiles has no length limit at the API, and a
-// long README or data file would otherwise go into the prompt whole.
-function truncateCode(content: string): string {
-  return content.length > GEMINI_MAX_CODE_LENGTH
-    ? `${content.substring(0, GEMINI_MAX_CODE_LENGTH)}\n\n... (${content.length - GEMINI_MAX_CODE_LENGTH}文字省略)`
-    : content;
+/**
+ * Which env key resolveGeminiApiKey() picks, for the operator alert only (the key itself never
+ * leaves the server). Must follow the same fallback: a trial user without GEMINI_API_KEY_TRIAL
+ * uses the member key.
+ */
+export function resolveGeminiKeyType(userStatus: UserStatusType | null): "member" | "trial" {
+  return userStatus === USER_STATUS.TRIAL && process.env[GEMINI_API_KEY_TRIAL_ENV]
+    ? "trial"
+    : "member";
 }
 
-function buildCodeSection(files: CodeFile[]): string {
+// Applied per file in the multi-file branch too: codeFiles has no length limit at the API, and a
+// long README or data file would otherwise go into the prompt whole.
+function truncateCode(content: string, numbered = false): string {
+  if (content.length <= GEMINI_MAX_CODE_LENGTH) {
+    return numbered ? numberLines(content) : content;
+  }
+  const kept = content.substring(0, GEMINI_MAX_CODE_LENGTH);
+  // The omission marker stays unnumbered so the model can't point an annotation at it.
+  return `${numbered ? numberLines(kept) : kept}\n\n... (${content.length - GEMINI_MAX_CODE_LENGTH}文字省略)`;
+}
+
+/**
+ * Last line an annotation may point at: the lines the model actually saw. When the file was cut,
+ * the cut line is only half sent, so it is excluded unless it is the only line.
+ */
+function reviewedLineCount(content: string): number {
+  if (content.length <= GEMINI_MAX_CODE_LENGTH) {
+    return splitCodeLines(content).length;
+  }
+  const sentLines = splitCodeLines(content.substring(0, GEMINI_MAX_CODE_LENGTH)).length;
+  return Math.max(1, sentLines - 1);
+}
+
+/** The submission as far as annotations may reach; used to bound them, never for display. */
+function reviewedFiles(files: readonly CodeFile[]): CodeFile[] {
+  return files.map((file) => ({
+    ...file,
+    content: splitCodeLines(file.content).slice(0, reviewedLineCount(file.content)).join("\n"),
+  }));
+}
+
+/**
+ * Prefixes each line with its 1-based number so annotations can point at lines (#610). The width
+ * is fixed per file so indentation-sensitive code (Python, YAML) keeps its relative indentation.
+ */
+function numberLines(content: string): string {
+  const lines = splitCodeLines(content);
+  const width = String(lines.length).length;
+  return lines.map((line, index) => `${String(index + 1).padStart(width)} | ${line}`).join("\n");
+}
+
+/**
+ * `numbered` is for the learner's submission only: annotations point at its lines, and the
+ * starter is shown for comparison. A numbered single unnamed file also gets the heading
+ * `reviewFileLabel()` gives it, since annotations name the file.
+ */
+function buildCodeSection(files: CodeFile[], numbered = false): string {
+  const prepare = (content: string) => truncateCode(content, numbered);
+
   if (files.length === 1 && !files[0].filename) {
-    const truncated = truncateCode(files[0].content);
+    const truncated = prepare(files[0].content);
     // language comes from the submission body unchecked; anything outside the known list could
     // carry spaces, newlines or backticks and break the fence, so it is dropped. "gas" is not a
     // Markdown fence language, so it is sent as the JavaScript it is.
     const language = files[0].language === "gas" ? "javascript" : files[0].language;
     const fenceLanguage = CODE_LANGUAGES.includes(language as CodeLanguage) ? language : "";
     const fence = fenceFor(truncated);
-    return `${fence}${fenceLanguage}\n${truncated}\n${fence}`;
+    const heading = numbered ? `### ${reviewFileLabel(files[0], 0)}\n` : "";
+    return `${heading}${fence}${fenceLanguage}\n${truncated}\n${fence}`;
   }
 
   return files
     .map((file, index) => {
-      const name = file.filename || `ファイル${index + 1}`;
+      const name = reviewFileLabel(file, index);
       const header = file.language ? `${name} (${file.language})` : name;
-      const content = truncateCode(file.content);
+      const content = prepare(file.content);
       const fence = fenceFor(content);
       return `### ${header}\n${fence}\n${content}\n${fence}`;
     })
@@ -173,12 +265,18 @@ const ESTIMATED_RUBRIC_NOTE = `
 採点基準は未設定です。課題内容と模範回答から要件を${GRADING_RUBRIC_DRAFT_MIN_REQUIREMENTS}〜${GRADING_RUBRIC_DRAFT_MAX_REQUIREMENTS}件推測し、key（r1, r2, ... の連番）と name（短い要件名）を付けて判定してください。
 `;
 
+const NO_CODE_EXAMPLES_NOTE = `
+## ヒントの書き方
+この課題では、受講生はコードを手で書かず、AI に作らせて動作を確かめます。hint と annotations の comment には、書き直したコードを書かないでください。代わりに、AI に何を伝えて直してもらうかと、直ったことの確かめ方を短く書いてください。
+`;
+
 export function buildUserPrompt(
   exerciseInstructions: string,
   submission: ReviewSubmission,
   referenceAnswer?: string | null,
   gradingRubric?: GradingRubric | null,
-  starterFiles?: CodeFile[] | null
+  starterFiles?: CodeFile[] | null,
+  codeExamples = true
 ): string {
   const referenceSection = referenceAnswer ? `\n## 模範回答\n${referenceAnswer}\n` : "";
   const starterSection =
@@ -197,17 +295,22 @@ ${submission.content}
   }
 
   const rubricSection = gradingRubric ? buildRubricSection(gradingRubric) : ESTIMATED_RUBRIC_NOTE;
+  const hintSection = codeExamples ? "" : NO_CODE_EXAMPLES_NOTE;
 
   return `## 課題内容
 ${exerciseInstructions}
-${referenceSection}${rubricSection}${starterSection}
+${referenceSection}${rubricSection}${hintSection}${starterSection}
 ## 提出コード
-${buildCodeSection(submission.files)}`;
+${buildCodeSection(submission.files, true)}`;
 }
 
 const REVIEW_TEXT_SCHEMA: Schema = { type: Type.STRING };
 
-function buildReviewResponseSchema(mode: ScoreKind, gradingRubric: GradingRubric | null): Schema {
+function buildReviewResponseSchema(
+  mode: ScoreKind,
+  gradingRubric: GradingRubric | null,
+  files: readonly CodeFile[] = []
+): Schema {
   const body = {
     suggestions: {
       type: Type.ARRAY,
@@ -243,6 +346,7 @@ function buildReviewResponseSchema(mode: ScoreKind, gradingRubric: GradingRubric
         : REVIEW_TEXT_SCHEMA,
     status: { type: Type.STRING, enum: [...REQUIREMENT_STATUSES] },
     comment: REVIEW_TEXT_SCHEMA,
+    hint: REVIEW_TEXT_SCHEMA,
   };
   const requirementRequired = ["key", "status", "comment"];
   if (mode === "estimated") {
@@ -263,6 +367,24 @@ function buildReviewResponseSchema(mode: ScoreKind, gradingRubric: GradingRubric
     requirements.maxItems = String(gradingRubric.requirements.length);
   }
 
+  const fileLabels = [...new Set(files.map((file, index) => reviewFileLabel(file, index)))];
+  const annotationProperties: Record<string, Schema> = {
+    file: fileLabels.length > 0 ? { type: Type.STRING, enum: fileLabels } : REVIEW_TEXT_SCHEMA,
+    start_line: { type: Type.INTEGER },
+    end_line: { type: Type.INTEGER },
+    comment: REVIEW_TEXT_SCHEMA,
+    requirement_key: REVIEW_TEXT_SCHEMA,
+  };
+  const annotations: Schema = {
+    type: Type.ARRAY,
+    items: {
+      type: Type.OBJECT,
+      properties: annotationProperties,
+      required: ["file", "start_line", "end_line", "comment"],
+    },
+    maxItems: String(REVIEW_MAX_ANNOTATIONS),
+  };
+
   return {
     type: Type.OBJECT,
     properties: {
@@ -273,8 +395,11 @@ function buildReviewResponseSchema(mode: ScoreKind, gradingRubric: GradingRubric
         required: ["level", "comment"],
       },
       ...body,
+      annotations,
     },
-    required: ["requirements", "code_quality", "suggestions", "advice"],
+    // annotations is required (an empty array is fine) so the model always considers it; a
+    // missing or malformed one still parses, see normalizeAnnotations().
+    required: ["requirements", "code_quality", "suggestions", "advice", "annotations"],
   };
 }
 
@@ -319,7 +444,8 @@ function parseModelJson<T>(
 export function parseReviewResponse(
   text: string | undefined,
   mode: ScoreKind,
-  gradingRubric: GradingRubric | null
+  gradingRubric: GradingRubric | null,
+  files: readonly CodeFile[] = []
 ): ParsedReview {
   if (mode === "none") {
     const parsed = parseModelJson(text, UrlReviewSchema, INVALID_REVIEW_JSON_MESSAGE);
@@ -347,23 +473,32 @@ export function parseReviewResponse(
       return parsed;
     }
     const byKey = new Map(parsed.data.requirements.map((item) => [item.key, item]));
+    const { annotations, ...body } = parsed.data;
     return {
       ok: true,
       reviewJson: {
-        ...parsed.data,
+        ...body,
         requirements: gradingRubric.requirements.flatMap((requirement) => {
           const item = byKey.get(requirement.key);
           return item
             ? [
-                {
-                  key: item.key,
-                  name: requirement.name,
-                  status: item.status,
-                  comment: item.comment,
-                },
+                withHint(
+                  {
+                    key: item.key,
+                    name: requirement.name,
+                    status: item.status,
+                    comment: item.comment,
+                  },
+                  item.hint
+                ),
               ]
             : [];
         }),
+        annotations: normalizeAnnotations(
+          annotations,
+          files,
+          gradingRubric.requirements.map((requirement) => requirement.key)
+        ),
       },
     };
   }
@@ -372,7 +507,24 @@ export function parseReviewResponse(
   if (!parsed.ok) {
     return parsed;
   }
-  return { ok: true, reviewJson: parsed.data };
+  const { annotations, requirements, ...body } = parsed.data;
+  return {
+    ok: true,
+    reviewJson: {
+      ...body,
+      requirements: requirements.map(({ hint, ...item }) => withHint(item, hint)),
+      annotations: normalizeAnnotations(
+        annotations,
+        files,
+        requirements.map((requirement) => requirement.key)
+      ),
+    },
+  };
+}
+
+function withHint<T extends { status: string }>(item: T, hint: unknown): T & { hint?: string } {
+  const normalized = normalizeHint(item.status, hint);
+  return normalized === undefined ? item : { ...item, hint: normalized };
 }
 
 export function isRateLimitError(error: unknown): boolean {
@@ -397,6 +549,44 @@ export function isTimeoutError(error: unknown): boolean {
   return (
     error instanceof DOMException && (error.name === "AbortError" || error.name === "TimeoutError")
   );
+}
+
+// Gemini answers an unknown or revoked key with 400 INVALID_ARGUMENT, not 401; only the body
+// tells it apart from a malformed request.
+const INVALID_API_KEY_PATTERN = /API key not valid|API_KEY_INVALID/i;
+
+/**
+ * Maps the error the chain stopped on to a GeminiFailureKind. 402 is depleted prepaid credit and
+ * 403 a key without permission or an unpaid project (Gemini API troubleshooting guide); a 429
+ * that survived every retry and model switch is a quota, not a burst.
+ */
+export function classifyGeminiFailure(error: unknown): GeminiFailureKind {
+  if (isTimeoutError(error)) {
+    return "timeout";
+  }
+  if (!(error instanceof ApiError)) {
+    return "unknown";
+  }
+  const status = error.status;
+  if (status === 401 || (status === 400 && INVALID_API_KEY_PATTERN.test(error.message))) {
+    return "api_key_invalid";
+  }
+  if (status === 402 || status === 403) {
+    return "permission_or_billing";
+  }
+  if (status === 429) {
+    return "quota_exceeded";
+  }
+  if (status === 404) {
+    return "model_not_found";
+  }
+  if (status === 400) {
+    return "bad_request";
+  }
+  if (status >= 500) {
+    return "overloaded";
+  }
+  return "unknown";
 }
 
 export function redactApiKey(text: string, apiKey: string): string {
@@ -758,7 +948,12 @@ async function generateValidatedJson<T>({
     // (a 503 must still read as "busy"). usage keeps tokens from responses already received.
     if (!outcome.response) {
       logGeminiFailure(outcome.error, apiKey);
-      throw new ReviewGenerationError(toUserFacingErrorMessage(outcome.error), usage);
+      throw new ReviewGenerationError(
+        toUserFacingErrorMessage(outcome.error),
+        usage,
+        classifyGeminiFailure(outcome.error),
+        outcome.error instanceof ApiError ? outcome.error.status : null
+      );
     }
 
     usage = addUsage(usage, outcome.response.usageMetadata);
@@ -778,7 +973,7 @@ async function generateValidatedJson<T>({
     );
   }
 
-  throw new ReviewGenerationError(lastReason, usage);
+  throw new ReviewGenerationError(lastReason, usage, "invalid_response");
 }
 
 export function resolveScoreKind(
@@ -797,11 +992,13 @@ export async function generateReview({
   referenceAnswer,
   gradingRubric,
   starterFiles,
+  codeExamples = true,
   apiKey,
   modelName,
 }: GenerateReviewParams): Promise<ReviewResult> {
   const scoreKind = resolveScoreKind(submission, gradingRubric);
   const rubric = scoreKind === "rubric" ? (gradingRubric ?? null) : null;
+  const files = submission.type === "code" ? submission.files : [];
 
   const {
     value: reviewJson,
@@ -815,11 +1012,12 @@ export async function generateReview({
       submission,
       referenceAnswer,
       rubric,
-      starterFiles
+      starterFiles,
+      codeExamples
     ),
-    responseSchema: buildReviewResponseSchema(scoreKind, rubric),
+    responseSchema: buildReviewResponseSchema(scoreKind, rubric, files),
     parse: (text) => {
-      const parsed = parseReviewResponse(text, scoreKind, rubric);
+      const parsed = parseReviewResponse(text, scoreKind, rubric, reviewedFiles(files));
       return parsed.ok ? { ok: true, value: parsed.reviewJson } : parsed;
     },
     models: modelChainFor(modelName),

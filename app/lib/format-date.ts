@@ -62,3 +62,16 @@ export function formatUpdatedWithEditor(
   const who = updatedBy !== null ? (editorNames[updatedBy] ?? "不明") : noEditorLabel;
   return `${formatDateTime(updatedAt)}（${who}）`;
 }
+
+/** JST month/day (e.g. 12/5), with the year only when it is not this year (e.g. 2025/12/5). */
+export function formatShortDate(isoString: string, now: Date = new Date()): string {
+  const date = new Date(isoString);
+  const year = (value: Date) =>
+    value.toLocaleDateString("ja-JP", { timeZone: JST, year: "numeric" });
+  return date.toLocaleDateString(
+    "ja-JP",
+    year(date) === year(now)
+      ? { timeZone: JST, month: "numeric", day: "numeric" }
+      : { timeZone: JST, year: "numeric", month: "numeric", day: "numeric" }
+  );
+}

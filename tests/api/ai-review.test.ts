@@ -15,6 +15,7 @@ vi.mock("@/app/services/api/supabase-server");
 vi.mock("@/app/services/api/learning-server");
 vi.mock("@/app/services/api/ai-review-server");
 vi.mock("@/app/services/api/certificates-server");
+vi.mock("@/app/services/notifications/ai-failure-alert");
 vi.mock("@/app/services/api/progress-server", () => ({
   saveContentProgress: vi.fn().mockResolvedValue({ ok: true, contentWasAlreadyCompleted: false }),
 }));
@@ -46,6 +47,7 @@ import {
   createServerSupabaseClient,
 } from "@/app/services/api/supabase-server";
 import { getServerAuth } from "@/app/services/auth/server-auth";
+import { notifyAiFailure } from "@/app/services/notifications/ai-failure-alert";
 
 const reviewResult = (overrides: Partial<ReviewResult> = {}): ReviewResult => ({
   reviewJson: {
@@ -110,6 +112,7 @@ describe("POST /api/ai-review", () => {
     expect(res.status).toBe(403);
     await expect(res.json()).resolves.toEqual({ error: "アクセスが拒否されています" });
     expect(generateReview).not.toHaveBeenCalled();
+    expect(notifyAiFailure).not.toHaveBeenCalled();
   });
 
   it("active で会員用キー未設定なら503（お試し用キーがあっても使わない）", async () => {
@@ -121,6 +124,11 @@ describe("POST /api/ai-review", () => {
     expect(res.status).toBe(503);
     await expect(res.json()).resolves.toEqual({ error: "AIレビュー機能が設定されていません" });
     expect(generateReview).not.toHaveBeenCalled();
+    expect(notifyAiFailure).toHaveBeenCalledWith({
+      feature: "ai_review",
+      kind: "api_key_missing",
+      keyType: "member",
+    });
   });
 
   it("trial で会員用・お試し用キーがどちらも未設定なら503", async () => {
@@ -247,6 +255,28 @@ describe("POST /api/ai-review - Gemini呼び出し後のステータス遷移", 
       thoughtsTokens: null,
     });
     expect(updateAIReviewCompleted).not.toHaveBeenCalled();
+  });
+
+  it("生成の失敗は分類・キー種別・ステータスを通知に渡し、本文や受講生向け文言は渡さない", async () => {
+    vi.mocked(generateReview).mockRejectedValue(
+      new ReviewGenerationError(
+        "AIレビューの生成中にエラーが発生しました（コード: 400）。",
+        { promptTokens: null, completionTokens: null, thoughtsTokens: null },
+        "api_key_invalid",
+        400
+      )
+    );
+
+    const res = await POST(request() as never);
+
+    expect(res.status).toBe(502);
+    expect(notifyAiFailure).toHaveBeenCalledTimes(1);
+    expect(notifyAiFailure).toHaveBeenCalledWith({
+      feature: "ai_review",
+      kind: "api_key_invalid",
+      keyType: "member",
+      status: 400,
+    });
   });
 
   it("processing への更新に失敗したら failed にして500を返し、Gemini は呼ばない", async () => {
@@ -750,6 +780,42 @@ describe("POST /api/ai-review - 単一ファイル提出の言語", () => {
     expect(generateReview).toHaveBeenCalledWith(
       expect.objectContaining({ submission: { type: "code", files } })
     );
+  });
+
+  it("テーマの ai_review_code_examples を codeExamples として渡す（読めなければ true）", async () => {
+    const withTheme = (themeResult: { data: unknown; error: unknown }) =>
+      vi.mocked(createServerSupabaseClient).mockResolvedValue(
+        createMockSupabaseClient({
+          tableResults: {
+            submissions: {
+              data: {
+                id: 1,
+                user_id: memberAuth.userId,
+                content_id: 5,
+                submission_type: "code",
+                url: null,
+                code_content: "const a = 1;",
+                code_files: null,
+                content: { id: 5, exercise_instructions: "課題", code_language: "javascript" },
+              },
+              error: null,
+            },
+            learning_contents: themeResult,
+          },
+        }) as never
+      );
+
+    withTheme({ data: { phase: { theme: { ai_review_code_examples: false } } }, error: null });
+    await POST(request() as never);
+    withTheme({ data: { phase: { theme: { ai_review_code_examples: true } } }, error: null });
+    await POST(request() as never);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    withTheme({ data: null, error: { message: "column does not exist" } });
+    const res = await POST(request() as never);
+
+    expect(res.status).toBe(200);
+    const passed = vi.mocked(generateReview).mock.calls.map((call) => call[0].codeExamples);
+    expect(passed).toEqual([false, true, true]);
   });
 
   it("提出が starter_files と同一なら 400（claim 前）", async () => {

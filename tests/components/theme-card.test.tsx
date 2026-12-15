@@ -20,6 +20,7 @@ const baseSummary: ThemeProgressSummary = {
     display_order: 1,
     is_published: true,
     is_coming_soon: false,
+    ai_review_code_examples: true,
     is_deleted: false,
     created_at: null,
     updated_at: null,

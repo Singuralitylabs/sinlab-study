@@ -26,6 +26,9 @@ vi.mock("@/app/services/api/submissions-server");
 vi.mock("@/app/services/api/ai-review-usage-server");
 vi.mock("@/app/services/api/review-list-server", () => ({
   fetchReviewNotesForContent: vi.fn().mockResolvedValue({ data: [], error: null }),
+  fetchLearnerNotesForContent: vi.fn().mockResolvedValue({ data: [], error: null }),
+  buildReviewItemQuestionForContent: vi.fn().mockResolvedValue(null),
+  fetchSavedChatTurnsForContent: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/app/services/api/supabase-server", () => ({
   createServerSupabaseClient: vi.fn().mockResolvedValue({}),
@@ -87,6 +90,10 @@ import {
   fetchThemeNavigationIndex,
   fetchUserProgressByContentId,
 } from "@/app/services/api/learning-server";
+import {
+  buildReviewItemQuestionForContent,
+  fetchSavedChatTurnsForContent,
+} from "@/app/services/api/review-list-server";
 import { createSlideSignedUrl } from "@/app/services/api/slides-server";
 import { createStreamPlaybackForMember } from "@/app/services/api/stream-server";
 import { fetchLatestSubmissionByContentId } from "@/app/services/api/submissions-server";
@@ -827,6 +834,38 @@ describe("演習ページのAIレビュー残り回数（#304）", () => {
     vi.mocked(fetchAIReviewUsage).mockResolvedValue(usage);
   };
 
+  it("?ask はシンラビが使えるときだけ本人のレビューから質問文を作り、開いた入力欄に入れる", async () => {
+    setupExercise({ userStatus: "active" });
+    vi.mocked(buildReviewItemQuestionForContent).mockResolvedValue("組み立てた質問文");
+    const askParams = Promise.resolve({ ask: "req-1" });
+
+    const off = renderToStaticMarkup(await ContentPage({ params, searchParams: askParams }));
+    expect(buildReviewItemQuestionForContent).not.toHaveBeenCalled();
+    expect(off).not.toContain("組み立てた質問文");
+
+    vi.stubEnv("AI_CHAT_ENABLED", "true");
+    const html = renderToStaticMarkup(await ContentPage({ params, searchParams: askParams }));
+    expect(buildReviewItemQuestionForContent).toHaveBeenCalledWith(7, 10, "req-1");
+    expect(html).toContain("組み立てた質問文");
+  });
+
+  it("?followup は本人の保存した会話をそのコンテンツに限って取り、会話に入れる", async () => {
+    setupExercise({ userStatus: "active" });
+    vi.stubEnv("AI_CHAT_ENABLED", "true");
+    vi.mocked(fetchSavedChatTurnsForContent).mockResolvedValue([
+      { question: "前の質問", answer: "前の回答" },
+    ]);
+    const html = renderToStaticMarkup(
+      await ContentPage({ params, searchParams: Promise.resolve({ followup: "42" }) })
+    );
+    expect(fetchSavedChatTurnsForContent).toHaveBeenCalledWith(7, 10, 42);
+    expect(html).toContain("前の質問");
+
+    vi.mocked(fetchSavedChatTurnsForContent).mockClear();
+    await ContentPage({ params, searchParams: Promise.resolve({ followup: "abc" }) });
+    expect(fetchSavedChatTurnsForContent).not.toHaveBeenCalled();
+  });
+
   it("active: 日次合計も数え、この課題と1日全体の小さい方を残り回数として表示する", async () => {
     setupExercise({
       userStatus: "active",
@@ -985,7 +1024,7 @@ describe("演習の再挑戦（#355）", () => {
     const html = await render();
 
     expect(html).toContain("模範回答を見る");
-    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toMatch(/<section[^>]*hidden=""[^>]*aria-label="模範回答"/);
     expect(html).toContain("再度課題に取り組む");
     expect(html).toContain("AIレビュー結果");
     expect(html).not.toContain("再挑戦中です");

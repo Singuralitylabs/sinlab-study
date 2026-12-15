@@ -29,6 +29,7 @@ const theme = (id: number, name: string, extra: Record<string, unknown> = {}) =>
   display_order: id,
   is_published: true,
   is_coming_soon: false,
+  ai_review_code_examples: true,
   ...extra,
 });
 

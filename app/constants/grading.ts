@@ -46,6 +46,22 @@ export const GRADING_RUBRIC_DRAFT_MAX_REQUIREMENTS = 7;
 
 export const REVIEW_MAX_SUGGESTIONS = 2;
 
+/**
+ * Line-level findings per review (#610). The model writes only file, line range and one sentence,
+ * so each costs a few dozen output tokens; the cap keeps a noisy run from multiplying the bill.
+ */
+export const REVIEW_MAX_ANNOTATIONS = 5;
+export const REVIEW_ANNOTATION_COMMENT_MAX_LENGTH = 300;
+
+/**
+ * A hint longer than this is dropped, not cut: cutting can leave an open code fence. The prompt
+ * asks for at most ~10 lines of code or 5 steps, which fits well inside.
+ */
+export const REVIEW_HINT_MAX_LENGTH = 1500;
+
+/** Lines shown above and below a marked range in the review's code excerpt. */
+export const REVIEW_ANNOTATION_CONTEXT_LINES = 2;
+
 export const SCORE_KINDS = ["rubric", "estimated", "none", "legacy", "incomplete"] as const;
 
 export type ScoreKind = (typeof SCORE_KINDS)[number];
