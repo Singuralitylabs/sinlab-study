@@ -72,7 +72,7 @@ WEB_PUSH_VAPID_PRIVATE_KEY=<任意。Web Push の秘密鍵。サーバー側の�
 WEB_PUSH_SUBJECT=<任意。VAPID の mailto: 連絡先。未設定時はプッシュ全体を無効>
 ```
 
-一覧の正本はこの節と `.env.local.example`。本番リリース時の確認は Wiki の [本番環境リリース手順](https://github.com/Singuralitylabs/sinlab-study/wiki/本番環境リリース手順) Step 5 を参照。
+一覧の正本はこの節と `.env.local.example`。本番リリース時の確認は Wiki の [本番環境リリース手順](https://github.com/Singuralitylabs/sinlab-study/wiki/本番環境リリース手順) Step 4 を参照。
 
 ### インストール・起動
 

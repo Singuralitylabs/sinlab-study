@@ -1,7 +1,7 @@
 name: Create Release
 
 # release ブランチへの PR マージ後、承認ゲートを経て Git タグと GitHub Release を作成する。
-# Wiki の本番環境リリース手順 Step 9 を置き換える。Step 8 の本番動作確認を終えた人間が
+# Wiki の本番環境リリース手順 Step 8 を置き換える。Step 7 の本番動作確認を終えた人間が
 # 承認するまでタグが打たれない状態を、GitHub Environments の Required reviewers で担保する。
 on:
   pull_request:
