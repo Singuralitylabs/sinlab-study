@@ -65,7 +65,7 @@ import { createStreamPlaybackForMember } from "@/app/services/api/stream-server"
 import { fetchLatestSubmissionByContentId } from "@/app/services/api/submissions-server";
 import { createServerSupabaseClient } from "@/app/services/api/supabase-server";
 import { fetchUpgradePriceLabel } from "@/app/services/api/upgrade-price-server";
-import { checkContentPermissions, isLearnerRole } from "@/app/services/auth/permissions";
+import { canUseReviewList, checkContentPermissions } from "@/app/services/auth/permissions";
 import { getServerAuth } from "@/app/services/auth/server-auth";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -102,7 +102,6 @@ export default async function ContentPage({ params, searchParams }: PageProps) {
   }
 
   const { userId, userStatus, userRole } = await getServerAuth();
-  const showReviewListNotes = isLearnerRole(userRole);
 
   // Started before the other fetches so a slow Stripe call overlaps them instead of adding to them.
   // Never rejects (falls back internally), so an unawaited promise is safe.
@@ -262,6 +261,9 @@ export default async function ContentPage({ params, searchParams }: PageProps) {
   if (!isFullyPublished && !checkContentPermissions(userRole)) {
     notFound();
   }
+  // The list shows published content only: on a staff preview the "added to the review list" cue
+  // would point at an item that is not there.
+  const showReviewListNotes = canUseReviewList(userRole) && isFullyPublished;
 
   // Same gate as POST /api/ai-chat (aiChatKindOf): learners on published pages only (an
   // unpublished preview would always get 403 from isContentVisible()).
@@ -342,7 +344,7 @@ export default async function ContentPage({ params, searchParams }: PageProps) {
           passUnachievable: false,
           hasPassingReview: false,
         }),
-    showReviewListNotes && userId && isFullyPublished
+    showReviewListNotes && userId
       ? fetchLearnerNotesForContent(userId, contentIdNum)
       : Promise.resolve({ data: [] }),
   ]);
@@ -361,7 +363,7 @@ export default async function ContentPage({ params, searchParams }: PageProps) {
       }
     }
   }
-  const showsLearnerNotes = showReviewListNotes && userId !== null && isFullyPublished;
+  const showsLearnerNotes = showReviewListNotes && userId !== null;
 
   // Only where the chat is shown and the learner has a review list to come from. Both are read
   // with the session client from the learner's own rows; the URL carries only a key or an id.

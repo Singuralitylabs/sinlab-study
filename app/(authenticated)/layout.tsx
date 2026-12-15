@@ -7,9 +7,9 @@ import { isStripeEnabled } from "@/app/constants/stripe";
 import { USER_STATUS } from "@/app/constants/user";
 import { isCertificateEligible } from "@/app/lib/certificate";
 import {
+  canUseReviewList,
   checkAdminPermissions,
   checkInstructorPermissions,
-  isLearnerRole,
 } from "@/app/services/auth/permissions";
 import { getServerAuth } from "@/app/services/auth/server-auth";
 import { SideNav } from "./components/SideNav";
@@ -45,7 +45,7 @@ export default async function AuthLayout({
         isInstructor={isInstructor}
         feedbackEnabled={feedbackEnabled}
         showCertificates={isCertificateEligible(userStatus, userRole)}
-        showReviewList={isLearnerRole(userRole)}
+        showReviewList={canUseReviewList(userRole)}
         announcementBadge={
           // The unread query runs behind Suspense so the shell (and each route's loading.tsx)
           // renders without waiting on it. The userStatus gate above still runs first.

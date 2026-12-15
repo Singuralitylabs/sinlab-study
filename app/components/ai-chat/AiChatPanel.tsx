@@ -32,7 +32,7 @@ interface AiChatPanelProps {
   contentId: number;
   contentType: AiChatKind;
   stripeEnabled: boolean;
-  /** Only members have /review-list, so admin / maintainer get no save button (nowhere to read it). */
+  /** Saved answers are read on /review-list, so no save button where the page cannot show them. */
   canSave: boolean;
   /** 「シンラビに聞く」: opens the panel with this in the box. Never sent until the learner sends it. */
   initialQuestion?: string;

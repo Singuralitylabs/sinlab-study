@@ -89,11 +89,20 @@ describe("GET /api/review-list/detail - 認可", () => {
     expect(createServerSupabaseClient).not.toHaveBeenCalled();
   });
 
-  it("member 以外（管理者）は403。復習リストと同じく受講生だけ", async () => {
-    vi.mocked(getServerAuth).mockResolvedValue({ ...memberAuth, userRole: "admin" } as never);
+  it("ロールが無いユーザーは403（復習リストのページと同じ条件）", async () => {
+    vi.mocked(getServerAuth).mockResolvedValue({ ...memberAuth, userRole: null } as never);
     const res = await GET(request("contentId=10"));
     expect(res.status).toBe(403);
     expect(createServerSupabaseClient).not.toHaveBeenCalled();
+  });
+
+  it("管理者・メンテナーも自分の復習リストを開ける", async () => {
+    mockClient({});
+    for (const userRole of ["admin", "maintainer"]) {
+      vi.mocked(getServerAuth).mockResolvedValue({ ...memberAuth, userRole } as never);
+      const res = await GET(request("contentId=10"));
+      expect(res.status).toBe(200);
+    }
   });
 
   it("見られないコンテンツは403で、中身も模範回答も取りに行かない", async () => {
