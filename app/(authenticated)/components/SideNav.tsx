@@ -208,7 +208,6 @@ export function SideNav({
   isInstructor: boolean;
   feedbackEnabled: boolean;
   showCertificates: boolean;
-  /** Learners only (role = member); staff manage courses and do not use the review list. */
   showReviewList: boolean;
   /** Streamed unread badge slot (a Server Component under <Suspense>). */
   announcementBadge: React.ReactNode;

@@ -191,7 +191,7 @@ describe("AiChatPanel", () => {
     expect(container.textContent).toContain("運営の承認");
   });
 
-  it("admin / maintainer（canSave = false）には「復習リストに残す」を出さない", async () => {
+  it("復習リストを出さないページ（canSave = false）には「復習リストに残す」を出さない", async () => {
     stubFetch({
       "GET /api/ai-chat/usage": [
         {

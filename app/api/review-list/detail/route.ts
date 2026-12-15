@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { buildReviewListDetail } from "@/app/services/api/review-list-detail-server";
 import { createServerSupabaseClient } from "@/app/services/api/supabase-server";
 import { requireLearnerApi } from "@/app/services/auth/admin-guard";
-import { isLearnerRole } from "@/app/services/auth/permissions";
+import { canUseReviewList } from "@/app/services/auth/permissions";
 
 function positiveInt(value: string | null): number | null {
   if (value === null || !/^\d+$/.test(value)) return null;
@@ -12,7 +12,7 @@ function positiveInt(value: string | null): number | null {
 
 /**
  * What the review list opens in place (#624), fetched only when the learner opens an item.
- * Same gate as the list page (members only); visibility uses the content page's published
+ * Same gate as the list page; visibility uses the content page's published
  * hierarchy check with the session client, so no service_role path is added.
  */
 export async function GET(request: NextRequest) {
@@ -22,8 +22,8 @@ export async function GET(request: NextRequest) {
       return guard.response;
     }
     const { userId, userRole } = guard.auth;
-    if (!isLearnerRole(userRole)) {
-      return NextResponse.json({ error: "復習リストは受講生のみ使えます" }, { status: 403 });
+    if (!canUseReviewList(userRole)) {
+      return NextResponse.json({ error: "復習リストを使う権限がありません" }, { status: 403 });
     }
 
     const params = request.nextUrl.searchParams;

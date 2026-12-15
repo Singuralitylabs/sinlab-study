@@ -30,7 +30,7 @@ import {
 } from "@/app/services/api/review-list-server";
 import { fetchUpgradePriceLabel } from "@/app/services/api/upgrade-price-server";
 import { fetchUserDisplayName } from "@/app/services/api/user-profile-server";
-import { checkInstructorPermissions, isLearnerRole } from "@/app/services/auth/permissions";
+import { canUseReviewList, checkInstructorPermissions } from "@/app/services/auth/permissions";
 import { getServerAuth } from "@/app/services/auth/server-auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { ContinueLearningCard } from "./components/ContinueLearningCard";
@@ -57,7 +57,7 @@ export default async function HomePage() {
 
   const isMember = !checkInstructorPermissions(userRole);
   // Align with SideNav / /review-list (null role must not show a count that links nowhere).
-  const showReviewList = isLearnerRole(userRole);
+  const showReviewList = canUseReviewList(userRole);
 
   // Started before the other fetches so a slow Stripe call overlaps them instead of adding to them.
   // Never rejects (falls back internally), so an unawaited promise is safe.

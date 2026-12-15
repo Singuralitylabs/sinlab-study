@@ -8,7 +8,7 @@ import {
   buildReviewListForUser,
   buildSavedChatNotesForUser,
 } from "@/app/services/api/review-list-server";
-import { isLearnerRole } from "@/app/services/auth/permissions";
+import { canUseReviewList } from "@/app/services/auth/permissions";
 import { getServerAuth } from "@/app/services/auth/server-auth";
 import { ReviewListClient, type ReviewListTab } from "./ReviewListClient";
 
@@ -21,7 +21,7 @@ export default async function ReviewListPage({
 }) {
   const { userId, userRole, userStatus } = await getServerAuth();
 
-  if (userId === null || !isLearnerRole(userRole)) {
+  if (userId === null || !canUseReviewList(userRole)) {
     redirect("/");
   }
 

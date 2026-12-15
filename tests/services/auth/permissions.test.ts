@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canUseReviewList,
   checkAdminPermissions,
   checkContentPermissions,
   checkInstructorPermissions,
@@ -56,5 +57,18 @@ describe("checkInstructorPermissions", () => {
 
   it("未知のロールは false を返す", () => {
     expect(checkInstructorPermissions("unknown")).toBe(false);
+  });
+});
+
+describe("canUseReviewList", () => {
+  it("admin / maintainer / member は true を返す（管理者も自分の復習リストで動きを確かめられる）", () => {
+    expect(canUseReviewList("admin")).toBe(true);
+    expect(canUseReviewList("maintainer")).toBe(true);
+    expect(canUseReviewList("member")).toBe(true);
+  });
+
+  it("null・未知のロールは false を返す（リンク先の無いナビを出さない）", () => {
+    expect(canUseReviewList(null)).toBe(false);
+    expect(canUseReviewList("unknown")).toBe(false);
   });
 });
