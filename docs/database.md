@@ -695,7 +695,7 @@ Docker上のローカルSupabaseスタック（`supabase/config.toml`）は CI �
 3. **`bun run db:types` はリンク先プロジェクトのリモートスキーマから型を生成するため、必ず上記の `db push` の後に実行する**（`db push` 前に実行しても新しいカラム等は反映されない）。生成物（`app/types/lib/database.types.ts`）もコミットする。
 4. 対応する Issue / PR にマイグレーションファイルをひも付けてレビューを受ける。
 
-カラム削除・リネーム・型変更、既存行の値を書き換えるデータ移行、Storageバケット・ポリシーの変更など既存データに影響する破壊的変更を含む場合は、本番反映前に Wiki の [本番環境リリース手順](https://github.com/Singuralitylabs/sinlab-study/wiki/本番環境リリース手順)（Step 1 に後方互換でないマイグレーションの確認、Step 3 にDBマイグレーション、末尾にロールバック方針を記載）に従うこと。
+カラム削除・リネーム・型変更、既存行の値を書き換えるデータ移行、Storageバケット・ポリシーの変更など既存データに影響する破壊的変更を含む場合は、本番反映前に Wiki の [本番環境リリース手順](https://github.com/Singuralitylabs/sinlab-study/wiki/本番環境リリース手順)（Step 3 にDBマイグレーション、補足A に後方互換でないマイグレーションの判断、補足B にロールバック方針を記載）に従うこと。
 
 ---
 
