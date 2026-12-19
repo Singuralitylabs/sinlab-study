@@ -16,7 +16,7 @@ import { fetchEmailSettings } from "@/app/services/api/email-settings-server";
 import type { createAdminSupabaseClient } from "@/app/services/api/supabase-server";
 import { isLearnerRole } from "@/app/services/auth/permissions";
 import { sendPushToUser } from "@/app/services/notifications/push";
-import type { UserRoleType, UserStatusType } from "@/app/types";
+import type { ContentType, UserRoleType, UserStatusType } from "@/app/types";
 
 type AdminClient = Awaited<ReturnType<typeof createAdminSupabaseClient>>;
 
@@ -112,7 +112,7 @@ async function fetchOrderedContents(supabase: AdminClient): Promise<DigestConten
     supabase
       .from("learning_themes")
       .select(
-        "id, name, display_order, phases:learning_phases(id, name, display_order, contents:learning_contents(id, title, display_order, is_open_to_trial, phase_id))"
+        "id, name, display_order, phases:learning_phases(id, name, display_order, contents:learning_contents(id, title, content_type, display_order, is_open_to_trial, phase_id))"
       )
   ).order("display_order");
   if (error) {
@@ -124,6 +124,7 @@ async function fetchOrderedContents(supabase: AdminClient): Promise<DigestConten
     display_order: number | null;
     phase_id: number;
     is_open_to_trial: boolean;
+    content_type: ContentType;
   };
   return orderContentsAcrossThemes((data ?? []) as NestedThemeTree<Row>[]).map(
     ({ themeId, themeName, content, raw }) => ({
@@ -133,6 +134,7 @@ async function fetchOrderedContents(supabase: AdminClient): Promise<DigestConten
       path: `/learn/${themeId}/${content.phaseId}/${content.id}`,
       themeName,
       isOpenToTrial: raw.is_open_to_trial === true,
+      contentType: raw.content_type,
     })
   );
 }

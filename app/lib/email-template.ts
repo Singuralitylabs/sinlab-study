@@ -220,8 +220,8 @@ export const EMAIL_TEMPLATE_DEFINITIONS: Record<EmailTemplateKey, EmailTemplateD
     label: "お試しユーザー向け案内（2日目）",
     subject: "演習を出してみましょう",
     body: [
-      "お試し期間でも、お試し公開の演習課題を提出できます。",
-      "手を動かして書いたコードを提出すると、学んだ内容がしっかり身につきます。まずは1つ、演習を提出してみましょう。",
+      "お試し期間でも、お試し公開の演習課題を提出できます。提出すると、AI がその場で合否と直すところを返します。",
+      "下のリンクから、気になるテーマの演習を1つ開いて、提出してみましょう。",
     ].join("\n\n"),
   }),
   "trial_nurture.day5": defs({

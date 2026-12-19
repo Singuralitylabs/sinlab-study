@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { WelcomeDialogStep } from "@/app/constants/onboarding";
+import type { ThemeStart } from "@/app/lib/theme-starts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,9 +42,11 @@ export function requestOnboardingComplete(onCompleted?: () => void): void {
 export function WelcomeDialog({
   steps,
   stripeEnabled,
+  themeStarts,
 }: {
   steps: WelcomeDialogStep[];
   stripeEnabled: boolean;
+  themeStarts: ThemeStart[];
 }) {
   const [open, setOpen] = useState(true);
   const [index, setIndex] = useState(0);
@@ -96,13 +99,30 @@ export function WelcomeDialog({
               </Link>
             </p>
           )}
+          {current.choosesTheme && (
+            <ul className="mt-4 space-y-2">
+              {themeStarts.map((start) => (
+                <li key={start.themeId}>
+                  <Button asChild variant="outline" className="h-auto w-full justify-start py-3">
+                    {/* No refresh on success: the link leaves home, and refreshing the next page
+                        would only refetch it. keepalive lets the record finish during navigation. */}
+                    <Link href={start.href} onClick={() => requestOnboardingComplete()}>
+                      <span className="whitespace-normal text-left">{start.themeName}</span>
+                    </Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <DialogFooter className="flex-row justify-between gap-2 sm:justify-between">
           <Button variant="outline" onClick={() => setIndex(index - 1)} disabled={isFirst}>
             戻る
           </Button>
           {isLast ? (
-            <Button onClick={handleStart}>はじめる</Button>
+            <Button variant={current.choosesTheme ? "ghost" : "default"} onClick={handleStart}>
+              {current.choosesTheme ? "あとで選ぶ" : "はじめる"}
+            </Button>
           ) : (
             <Button onClick={() => setIndex(index + 1)}>次へ</Button>
           )}

@@ -1,6 +1,7 @@
 import { USER_STATUS } from "@/app/constants/user";
 import { splitThemesByActivity, type ThemeCounts } from "@/app/lib/theme-progress";
-import type { UserRoleType, UserStatusType } from "@/app/types";
+import { firstPerTheme } from "@/app/lib/theme-starts";
+import type { ContentType, UserRoleType, UserStatusType } from "@/app/types";
 
 /**
  * Pure functions deciding periodic mail (GET /api/cron/email-digest) targets; no DB or sending
@@ -123,6 +124,7 @@ export type DigestContent = {
   path: string;
   themeName: string;
   isOpenToTrial: boolean;
+  contentType: ContentType;
 };
 
 export function visibleContentsFor(
@@ -212,6 +214,11 @@ export function isWeeklyDigestTarget(params: {
   return (
     params.completedLastWeek > 0 || params.submittedLastWeek > 0 || params.remainingContents > 0
   );
+}
+
+/** The first exercise of each theme in learning order; pass contents the learner may see. */
+export function firstExercisePerTheme(contents: DigestContent[]): DigestContent[] {
+  return firstPerTheme(contents.filter((c) => c.contentType === "exercise"));
 }
 
 export function lockedThemeNames(contents: DigestContent[]): string[] {

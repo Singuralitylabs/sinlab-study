@@ -13,6 +13,7 @@ import { resolveContinueLearning } from "@/app/lib/continue-learning";
 import { formatDate } from "@/app/lib/format-date";
 import { buildReviewNoteStateByKey, countVisibleToReview } from "@/app/lib/review-list";
 import { splitThemesByActivity } from "@/app/lib/theme-progress";
+import { buildThemeStarts } from "@/app/lib/theme-starts";
 import { shouldShowTrialNextStep } from "@/app/lib/trial-upgrade";
 import { isWebPushConfigured, webPushPublicKey } from "@/app/lib/web-push-config";
 import { fetchCurrentAIReviewLimits } from "@/app/services/api/ai-review-settings-server";
@@ -115,6 +116,8 @@ export default async function HomePage() {
 
   const showWelcomeDialog =
     isMember && onboardingResult.error === null && onboardingResult.data?.completedAt == null;
+  const themeStarts =
+    showWelcomeDialog && homeLearning ? buildThemeStarts(homeLearning.orderedContents) : [];
 
   const firstThemeHref = themes.length > 0 ? `/learn/${themes[0].theme.id}` : "/learn";
   const gettingStartedItems = buildGettingStartedItems(
@@ -146,8 +149,11 @@ export default async function HomePage() {
 
       {showWelcomeDialog && (
         <WelcomeDialog
-          steps={getWelcomeStepsForStatus(userStatus, limits)}
+          steps={getWelcomeStepsForStatus(userStatus, limits, {
+            hasThemeChoices: themeStarts.length > 0,
+          })}
           stripeEnabled={isStripeEnabled()}
+          themeStarts={themeStarts}
         />
       )}
 

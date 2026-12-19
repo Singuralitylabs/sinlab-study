@@ -446,6 +446,7 @@ describe("buildTrialNurtureEmail", () => {
     appUrl: APP_URL,
     unsubscribeUrl: UNSUBSCRIBE_URL,
     lockedThemeNames: ["GAS実践", "Web制作"],
+    exerciseLinks: [],
   };
 
   it.each([2, 5, 7, 14])("Day%i も配信停止リンクを含める", (day) => {
@@ -466,6 +467,51 @@ describe("buildTrialNurtureEmail", () => {
     expect(
       buildTrialNurtureEmail({ ...base, day: 5, isFinal: false, upgradeAvailable: true }).text
     ).toContain("AI があなたのコードをレビュー");
+  });
+
+  it.each([2, 5])("Day%i はテーマごとの最初の演習へ直接リンクする", (day) => {
+    const email = buildTrialNurtureEmail({
+      ...base,
+      day,
+      isFinal: false,
+      upgradeAvailable: true,
+      exerciseLinks: [
+        { themeName: "GAS基礎講座", path: "/learn/2/10/30" },
+        { themeName: "Web開発基礎講座", path: "/learn/1/1/3" },
+      ],
+    });
+
+    expect(email.text).toContain(`GAS基礎講座の演習を開く: ${APP_URL}/learn/2/10/30`);
+    expect(email.text).toContain(`Web開発基礎講座の演習を開く: ${APP_URL}/learn/1/1/3`);
+  });
+
+  it("Day2: 演習が1つも見つからないときは学習コンテンツの一覧へリンクする", () => {
+    const email = buildTrialNurtureEmail({
+      ...base,
+      day: 2,
+      isFinal: false,
+      upgradeAvailable: true,
+    });
+
+    expect(email.text).toContain(`学習コンテンツを開く: ${APP_URL}/learn`);
+    expect(email.text).not.toContain("の演習を開く");
+  });
+
+  it("Day2: テーマが多くてもリンクは5件までにする", () => {
+    const exerciseLinks = [1, 2, 3, 4, 5, 6].map((id) => ({
+      themeName: `テーマ${id}`,
+      path: `/learn/${id}/1/1`,
+    }));
+    const email = buildTrialNurtureEmail({
+      ...base,
+      day: 2,
+      isFinal: false,
+      upgradeAvailable: true,
+      exerciseLinks,
+    });
+
+    expect(email.text).toContain("テーマ5の演習を開く");
+    expect(email.text).not.toContain("テーマ6の演習を開く");
   });
 
   it("Day7 は鍵コンテンツで学べるテーマと、決済が有効ならアップグレードを案内する", () => {
@@ -649,7 +695,14 @@ describe("編集できる文面（#286）", () => {
       "お試し 7日目",
       (texts: EmailTexts) =>
         buildTrialNurtureEmail(
-          { ...promotional, day: 7, isFinal: false, upgradeAvailable: true, lockedThemeNames: [] },
+          {
+            ...promotional,
+            day: 7,
+            isFinal: false,
+            upgradeAvailable: true,
+            lockedThemeNames: [],
+            exerciseLinks: [],
+          },
           texts
         ),
     ],
@@ -703,7 +756,12 @@ describe("編集できる文面（#286）", () => {
   });
 
   it("お試し 14日目: 最後の案内のときだけ「これが最後です」が入り、経過日数の表記はコードが決める", () => {
-    const base = { ...promotional, upgradeAvailable: true, lockedThemeNames: [] };
+    const base = {
+      ...promotional,
+      upgradeAvailable: true,
+      lockedThemeNames: [],
+      exerciseLinks: [],
+    };
     const final = buildTrialNurtureEmail({ ...base, day: 14, isFinal: true });
     const notFinal = buildTrialNurtureEmail({ ...base, day: 20, isFinal: false });
 

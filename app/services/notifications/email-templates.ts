@@ -429,7 +429,28 @@ export type TrialNurtureEmailParams = PromotionalEmailParams & {
    * 7 guide).
    */
   lockedThemeNames: string[];
+  /**
+   * The first exercise the learner may open in each theme, in theme order (Day 2 / Day 5 links).
+   * Empty falls back to the content list.
+   */
+  exerciseLinks: { themeName: string; path: string }[];
 };
+
+/** Upper bound on per-theme links so one email stays short as the catalogue grows. */
+const MAX_NURTURE_EXERCISE_LINKS = 5;
+
+function exerciseLinksOrLearn(
+  appUrl: string,
+  exerciseLinks: TrialNurtureEmailParams["exerciseLinks"]
+): EmailLink[] {
+  if (exerciseLinks.length === 0) {
+    return [{ label: "学習コンテンツを開く", url: buildAppUrl(appUrl, "/learn") }];
+  }
+  return exerciseLinks.slice(0, MAX_NURTURE_EXERCISE_LINKS).map((link) => ({
+    label: `${link.themeName}の演習を開く`,
+    url: buildAppUrl(appUrl, link.path),
+  }));
+}
 
 function registrationSentence(upgradeAvailable: boolean): string {
   return upgradeAvailable
@@ -465,7 +486,7 @@ export function buildTrialNurtureEmail(
     unsubscribeUrl: params.unsubscribeUrl,
     emailPreferencesUrl: preferencesUrl(params.appUrl),
   };
-  const learnLinks = [{ label: "学習コンテンツを開く", url: buildAppUrl(params.appUrl, "/learn") }];
+  const learnLinks = exerciseLinksOrLearn(params.appUrl, params.exerciseLinks);
 
   switch (stage) {
     case 2:
