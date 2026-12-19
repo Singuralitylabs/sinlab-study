@@ -104,9 +104,9 @@ export function WelcomeDialog({
               {themeStarts.map((start) => (
                 <li key={start.themeId}>
                   <Button asChild variant="outline" className="h-auto w-full justify-start py-3">
-                    {/* No refresh on success: the link leaves home, and refreshing the next page
-                        would only refetch it. keepalive lets the record finish during navigation. */}
-                    <Link href={start.href} onClick={() => requestOnboardingComplete()}>
+                    {/* Refresh even though the link leaves home: it drops the router cache, so the
+                        browser back button does not restore home with the dialog open again. */}
+                    <Link href={start.href} onClick={completeAndRefresh}>
                       <span className="whitespace-normal text-left">{start.themeName}</span>
                     </Link>
                   </Button>
