@@ -20,10 +20,20 @@ vi.mock("@/app/services/api/upgrade-price-server", () => ({
 }));
 // Replace the client dialog with the minimal rendering needed to check props (filtered steps).
 vi.mock("@/app/(authenticated)/components/WelcomeDialog", () => ({
-  WelcomeDialog: ({ steps }: { steps: { id: string }[] }) =>
+  WelcomeDialog: ({
+    steps,
+    themeStarts,
+  }: {
+    steps: { id: string }[];
+    themeStarts: { href: string }[];
+  }) =>
     createElement(
       "div",
-      { "data-testid": "welcome-dialog", "data-steps": steps.map((step) => step.id).join(",") },
+      {
+        "data-testid": "welcome-dialog",
+        "data-steps": steps.map((step) => step.id).join(","),
+        "data-starts": themeStarts.map((start) => start.href).join(","),
+      },
       "welcome"
     ),
 }));
@@ -66,6 +76,7 @@ const setup = ({
   completedContents = 0,
   hasSubmission = false,
   hasCompletedReview = false,
+  orderedContents = [],
 }: {
   userRole?: "member" | "admin" | "maintainer";
   userStatus?: "active" | "trial";
@@ -74,6 +85,7 @@ const setup = ({
   completedContents?: number;
   hasSubmission?: boolean;
   hasCompletedReview?: boolean;
+  orderedContents?: unknown[];
 }) => {
   vi.mocked(getServerAuth).mockResolvedValue({
     user: { id: "auth-uuid" },
@@ -84,7 +96,7 @@ const setup = ({
   vi.mocked(fetchHomeLearningData).mockResolvedValue({
     data: {
       summaries: [themeSummary(completedContents)],
-      orderedContents: [],
+      orderedContents,
       completedContentIds: new Set(),
       completedAtByContentId: new Map(),
     },
@@ -106,6 +118,7 @@ const render = async () => renderToStaticMarkup(await HomePage());
 
 const stepsOf = (html: string): string[] =>
   (html.match(/data-steps="([^"]*)"/)?.[1] ?? "").split(",");
+const startsOf = (html: string): string => html.match(/data-starts="([^"]*)"/)?.[1] ?? "";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -129,6 +142,20 @@ describe("ダッシュボードの初回ガイド表示条件（issue #16）", (
     setup({ userStatus: "active" });
     const activeHtml = await render();
     expect(stepsOf(activeHtml)).toEqual(["welcome", "how-to-learn", "help"]);
+  });
+
+  it("開けるコンテンツがあれば、最後にテーマを選ぶステップと各テーマの最初の画面を渡す", async () => {
+    const orderedContents = [
+      { id: 3, title: "A", contentType: "video", themeId: 1, themeName: "GAS学習", phaseId: 10 },
+      { id: 4, title: "B", contentType: "exercise", themeId: 1, themeName: "GAS学習", phaseId: 10 },
+      { id: 8, title: "C", contentType: "video", themeId: 2, themeName: "Web", phaseId: 20 },
+    ];
+    setup({ userStatus: "trial", orderedContents });
+
+    const html = await render();
+
+    expect(stepsOf(html)).toEqual(["welcome", "how-to-learn", "plan", "help", "choose-theme"]);
+    expect(startsOf(html)).toBe("/learn/1/10/3,/learn/2/20/8");
   });
 
   it("完了済み・全達成の member にはいずれも表示しない", async () => {

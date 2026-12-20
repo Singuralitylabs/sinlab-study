@@ -6,6 +6,7 @@ import {
   type DigestContent,
   type DigestUser,
   daysSinceSignup,
+  firstExercisePerTheme,
   isBefore,
   isSameOrAfter,
   isWeeklyDigestTarget,
@@ -183,10 +184,42 @@ describe("planMilestoneEmails", () => {
 });
 
 const contents: DigestContent[] = [
-  { id: 1, title: "A", themeId: 1, path: "/learn/1/1/1/1", themeName: "T1", isOpenToTrial: true },
-  { id: 2, title: "B", themeId: 1, path: "/learn/1/1/1/2", themeName: "T1", isOpenToTrial: false },
-  { id: 3, title: "C", themeId: 2, path: "/learn/2/2/2/3", themeName: "T2", isOpenToTrial: true },
-  { id: 4, title: "D", themeId: 2, path: "/learn/2/2/2/4", themeName: "T2", isOpenToTrial: false },
+  {
+    id: 1,
+    title: "A",
+    themeId: 1,
+    path: "/learn/1/1/1/1",
+    themeName: "T1",
+    isOpenToTrial: true,
+    contentType: "video",
+  },
+  {
+    id: 2,
+    title: "B",
+    themeId: 1,
+    path: "/learn/1/1/1/2",
+    themeName: "T1",
+    isOpenToTrial: false,
+    contentType: "video",
+  },
+  {
+    id: 3,
+    title: "C",
+    themeId: 2,
+    path: "/learn/2/2/2/3",
+    themeName: "T2",
+    isOpenToTrial: true,
+    contentType: "video",
+  },
+  {
+    id: 4,
+    title: "D",
+    themeId: 2,
+    path: "/learn/2/2/2/4",
+    themeName: "T2",
+    isOpenToTrial: false,
+    contentType: "video",
+  },
 ];
 
 describe("次に学ぶコンテンツ", () => {
@@ -219,6 +252,7 @@ describe("次に学ぶコンテンツ", () => {
       path: `/learn/${id <= 3 ? 1 : 2}/1/1/${id}`,
       themeName: id <= 3 ? "T1" : "T2",
       isOpenToTrial: true,
+      contentType: "video",
     }));
 
     it("完了が無ければ全体の先頭で、学習中のテーマは空", () => {
@@ -320,5 +354,58 @@ describe("isBefore / isSameOrAfter（timestamptz を瞬間として比較する�
     expect(isBefore("2026-10-05T14:59:59+00:00", cycleStart)).toBe(true);
     expect(isSameOrAfter("2026-10-05T14:59:59+00:00", cycleStart)).toBe(false);
     expect(isSameOrAfter("2026-10-05T15:00:01.123456+00:00", cycleStart)).toBe(true);
+  });
+});
+
+describe("firstExercisePerTheme", () => {
+  it("テーマごとに、学習順で最初の演習を返す（演習の無いテーマは出さない）", () => {
+    const items: DigestContent[] = [
+      {
+        id: 1,
+        title: "V",
+        themeId: 1,
+        path: "/a/1",
+        themeName: "T1",
+        isOpenToTrial: true,
+        contentType: "video",
+      },
+      {
+        id: 2,
+        title: "E1",
+        themeId: 1,
+        path: "/a/2",
+        themeName: "T1",
+        isOpenToTrial: true,
+        contentType: "exercise",
+      },
+      {
+        id: 3,
+        title: "E2",
+        themeId: 1,
+        path: "/a/3",
+        themeName: "T1",
+        isOpenToTrial: true,
+        contentType: "exercise",
+      },
+      {
+        id: 4,
+        title: "Q",
+        themeId: 2,
+        path: "/b/4",
+        themeName: "T2",
+        isOpenToTrial: true,
+        contentType: "quiz",
+      },
+      {
+        id: 5,
+        title: "E",
+        themeId: 3,
+        path: "/c/5",
+        themeName: "T3",
+        isOpenToTrial: true,
+        contentType: "exercise",
+      },
+    ];
+    expect(firstExercisePerTheme(items).map((c) => c.id)).toEqual([2, 5]);
   });
 });

@@ -24,6 +24,10 @@ type PreviewContext = { appUrl: string; unsubscribeUrl: string; texts: EmailText
 type VariantDefinition = PreviewVariant & { build: (context: PreviewContext) => EmailContent };
 
 const SAMPLE_NAME = "山田 太郎";
+const SAMPLE_EXERCISE_LINKS = [
+  { themeName: "Web開発基礎講座", path: "/learn/1/1/3" },
+  { themeName: "GAS基礎講座", path: "/learn/2/10/30" },
+];
 
 const SAMPLE_ANNOUNCEMENT_BODY = [
   "**重要**なお知らせの本文です。",
@@ -207,6 +211,7 @@ const PREVIEW_VARIANTS: Record<EmailTemplateKey, VariantDefinition[]> = {
         isFinal: false,
         upgradeAvailable: true,
         lockedThemeNames: [],
+        exerciseLinks: SAMPLE_EXERCISE_LINKS,
       },
       c.texts
     )
@@ -219,6 +224,7 @@ const PREVIEW_VARIANTS: Record<EmailTemplateKey, VariantDefinition[]> = {
         isFinal: false,
         upgradeAvailable: true,
         lockedThemeNames: [],
+        exerciseLinks: SAMPLE_EXERCISE_LINKS,
       },
       c.texts
     )
@@ -235,6 +241,7 @@ const PREVIEW_VARIANTS: Record<EmailTemplateKey, VariantDefinition[]> = {
             isFinal: false,
             upgradeAvailable: true,
             lockedThemeNames: ["React 入門", "データベース設計"],
+            exerciseLinks: SAMPLE_EXERCISE_LINKS,
           },
           c.texts
         ),
@@ -250,6 +257,7 @@ const PREVIEW_VARIANTS: Record<EmailTemplateKey, VariantDefinition[]> = {
             isFinal: false,
             upgradeAvailable: false,
             lockedThemeNames: [],
+            exerciseLinks: SAMPLE_EXERCISE_LINKS,
           },
           c.texts
         ),
@@ -267,6 +275,7 @@ const PREVIEW_VARIANTS: Record<EmailTemplateKey, VariantDefinition[]> = {
             isFinal: true,
             upgradeAvailable: true,
             lockedThemeNames: [],
+            exerciseLinks: SAMPLE_EXERCISE_LINKS,
           },
           c.texts
         ),
@@ -282,6 +291,7 @@ const PREVIEW_VARIANTS: Record<EmailTemplateKey, VariantDefinition[]> = {
             isFinal: false,
             upgradeAvailable: false,
             lockedThemeNames: [],
+            exerciseLinks: SAMPLE_EXERCISE_LINKS,
           },
           c.texts
         ),

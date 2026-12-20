@@ -21,6 +21,7 @@ import {
   type DigestContent,
   type DigestUser,
   daysBetween,
+  firstExercisePerTheme,
   isBefore,
   isSameOrAfter,
   isWeeklyDigestTarget,
@@ -68,7 +69,13 @@ import {
   type DeliverResult,
   deliverUserEmail,
 } from "@/app/services/notifications/user-emails";
-import type { Announcement, ScoreKind, UserRoleType, UserStatusType } from "@/app/types";
+import type {
+  Announcement,
+  ContentType,
+  ScoreKind,
+  UserRoleType,
+  UserStatusType,
+} from "@/app/types";
 
 /**
  * Extraction and sending for periodic emails (weekly progress, inactivity reminder, guides for
@@ -181,7 +188,7 @@ async function fetchOrderedContents(supabase: AdminClient): Promise<DigestConten
     supabase
       .from("learning_themes")
       .select(
-        "id, name, display_order, phases:learning_phases(id, name, display_order, contents:learning_contents(id, title, display_order, is_open_to_trial, phase_id))"
+        "id, name, display_order, phases:learning_phases(id, name, display_order, contents:learning_contents(id, title, content_type, display_order, is_open_to_trial, phase_id))"
       )
   ).order("display_order");
 
@@ -195,6 +202,7 @@ async function fetchOrderedContents(supabase: AdminClient): Promise<DigestConten
     display_order: number | null;
     phase_id: number;
     is_open_to_trial: boolean;
+    content_type: ContentType;
   };
   return orderContentsAcrossThemes((data ?? []) as NestedThemeTree<DigestContentRow>[]).map(
     ({ themeId, themeName, content, raw }) => ({
@@ -204,6 +212,7 @@ async function fetchOrderedContents(supabase: AdminClient): Promise<DigestConten
       path: `/learn/${themeId}/${content.phaseId}/${content.id}`,
       themeName,
       isOpenToTrial: raw.is_open_to_trial === true,
+      contentType: raw.content_type,
     })
   );
 }
@@ -971,6 +980,9 @@ async function buildQueue(
             isFinal: day === finalNurtureDay,
             upgradeAvailable,
             lockedThemeNames: lockedThemeNames(contents),
+            exerciseLinks: firstExercisePerTheme(visibleContentsFor(contents, user.status)).map(
+              (c) => ({ themeName: c.themeName, path: c.path })
+            ),
           },
           texts
         ),

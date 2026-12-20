@@ -251,6 +251,7 @@ const themes: Row[] = [
           {
             id: 2000,
             title: "HTML入門",
+            content_type: "exercise",
             display_order: 1,
             is_open_to_trial: true,
             phase_id: 20,
@@ -274,6 +275,7 @@ const themes: Row[] = [
           {
             id: 1001,
             title: "鍵付き",
+            content_type: "exercise",
             display_order: 2,
             is_open_to_trial: false,
             phase_id: 10,
@@ -281,6 +283,7 @@ const themes: Row[] = [
           {
             id: 1000,
             title: "はじめての自動化",
+            content_type: "video",
             display_order: 1,
             is_open_to_trial: true,
             phase_id: 10,
@@ -1151,6 +1154,10 @@ describe("お知らせのメール一斉送信（#254）", () => {
 
     const wednesday = await runDigest(WEDNESDAY);
     expect(sentEmailTo("u1@example.com").subject).toContain("演習を出してみましょう");
+    // Only the trial-open exercise is linked; the locked one in the other theme is not.
+    expect(sentEmailTo("u1@example.com").text).toContain("Web制作の演習を開く");
+    expect(sentEmailTo("u1@example.com").text).toContain("/learn/2/20/2000");
+    expect(sentEmailTo("u1@example.com").text).not.toContain("/learn/1/10/1001");
     expect(wednesday).toMatchObject({ sent: 1, announcementsCompleted: 0 });
     expect(db.announcements[0].email_sent_at).toBeNull();
 
