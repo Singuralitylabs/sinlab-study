@@ -11,9 +11,9 @@ type Step = {
 };
 
 // Screenshots of the real app screens (public/images/login/). The exercise, AI review and review
-// list screens are the real components filled with made-up data, so no learner's submission or
-// records and no model answer appear. Retake them when those screens change, or this section
-// describes an app that no longer exists. aspect is each image's own ratio, so nothing is cut off.
+// list screens are the real components filled with a made-up exercise that is not in any course,
+// so no learner's records and no real exercise's model answer appear on this public page. Retake
+// them when those screens change, or this section describes an app that no longer exists.
 const STEPS: Step[] = [
   {
     title: "動画で学ぶ",
@@ -34,7 +34,7 @@ const STEPS: Step[] = [
     description: "学んだことを、コードを書いて提出します。迷ったら、シンラビにヒントを聞けます。",
     src: "/images/login/exercise.webp",
     alt: "課題提出の画面",
-    aspect: "aspect-[1400/1600]",
+    aspect: "aspect-[1400/1596]",
   },
   {
     title: "AIがすぐにレビュー",
@@ -42,7 +42,7 @@ const STEPS: Step[] = [
       "提出するとすぐに、達成度とコメントが届きます。足りないところは、コードの該当箇所と直し方のヒントも示します。",
     src: "/images/login/ai-review.webp",
     alt: "AIレビュー結果の画面",
-    aspect: "aspect-[1400/1214]",
+    aspect: "aspect-[1400/1072]",
   },
   {
     title: "復習リストで振り返る",
@@ -50,7 +50,7 @@ const STEPS: Step[] = [
       "AIレビューで足りなかった点が自動でたまり、自分のメモやシンラビに相談した回答と一緒に、コンテンツごとに見直せます。",
     src: "/images/login/review-list.webp",
     alt: "復習リストの画面",
-    aspect: "aspect-[1400/838]",
+    aspect: "aspect-[1400/805]",
   },
 ];
 
@@ -91,8 +91,8 @@ export function LearningScreens() {
             {index === 0 && LOGIN_CLIP_URL ? (
               <YouTubeEmbed url={LOGIN_CLIP_URL} className="border border-border shadow-md" />
             ) : (
-              // Crop to a fixed frame anchored to the top so the top of the screen (title, start of
-              // the body) is visible even for tall screenshots.
+              // aspect is each image's own ratio, so nothing is cut off; the top anchor only matters
+              // if a replaced image no longer matches it.
               <div className={`${FRAME} ${aspect}`}>
                 <Image
                   src={src}
