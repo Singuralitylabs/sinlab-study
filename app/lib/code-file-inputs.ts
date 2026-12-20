@@ -18,8 +18,7 @@ export type CodeFileInput = {
 };
 
 export type StarterFilesPayloadResult =
-  | { ok: true; files: CodeFile[] | null }
-  | { ok: false; error: string };
+  { ok: true; files: CodeFile[] | null } | { ok: false; error: string };
 
 export function resolveLanguage(language: string, fallback: CodeLanguage): CodeLanguage {
   return CODE_LANGUAGES.includes(language as CodeLanguage) ? (language as CodeLanguage) : fallback;

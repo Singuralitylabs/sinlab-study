@@ -978,6 +978,7 @@ export type Database = {
           last_notified_at: string;
           suppressed_count: number;
         };
+        ComputedFields: never;
         Insert: {
           alert_key: string;
           last_notified_at: string;

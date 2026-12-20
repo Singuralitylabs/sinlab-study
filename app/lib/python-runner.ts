@@ -41,8 +41,7 @@ export interface PythonRunFile {
 }
 
 export type PythonRunPlan =
-  | { ok: true; entry: string; files: PythonRunFile[] }
-  | { ok: false; message: string };
+  { ok: true; entry: string; files: PythonRunFile[] } | { ok: false; message: string };
 
 /**
  * Files are written side by side in the worker's working directory, so a name must be a plain file

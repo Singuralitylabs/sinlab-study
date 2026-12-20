@@ -78,14 +78,7 @@ export const PREVIEW_NOT_ALLOWED_MESSAGE = "このファイル構成ではプレ
 export const CONSOLE_NOT_ALLOWED_MESSAGE = "このファイル構成ではコンソールを表示できません";
 
 type PreviewLayoutKind =
-  | "html"
-  | "javascript"
-  | "css"
-  | "js-css"
-  | "react"
-  | "sql"
-  | "python"
-  | "other";
+  "html" | "javascript" | "css" | "js-css" | "react" | "sql" | "python" | "other";
 
 function fileExtension(filename: string): string {
   const name = filename.trim().toLowerCase();

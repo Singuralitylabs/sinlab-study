@@ -128,8 +128,7 @@ export class ReviewGenerationError extends Error {
 }
 
 export type ReviewSubmission =
-  | { type: "url"; content: string }
-  | { type: "code"; files: CodeFile[] };
+  { type: "url"; content: string } | { type: "code"; files: CodeFile[] };
 
 export interface GenerateReviewParams {
   exerciseInstructions: string;
