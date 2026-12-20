@@ -11,9 +11,11 @@ type Step = {
 };
 
 // Screenshots of the real app screens (public/images/login/). The exercise, AI review and review
-// list screens are the real components filled with a made-up exercise that is not in any course,
-// so no learner's records and no real exercise's model answer appear on this public page. Retake
-// them when those screens change, or this section describes an app that no longer exists.
+// list screens are the real components filled with made-up data: an exercise that is not in any
+// course, and made-up records on real Web development basics contents. So no learner's records and
+// no real exercise's model answer appear on this public page. The records use those exercises'
+// real requirement names: retake the review list when the contents or their rubrics change, and
+// the others when those screens change, or this section describes an app that no longer exists.
 const STEPS: Step[] = [
   {
     title: "動画で学ぶ",
@@ -47,7 +49,7 @@ const STEPS: Step[] = [
   {
     title: "復習リストで振り返る",
     description:
-      "AIレビューで足りなかった点が自動でたまり、自分のメモやシンラビに相談した回答と一緒に、コンテンツごとに見直せます。",
+      "AIレビューで足りなかった点が自動でたまり、自分のメモやシンラビに相談して残した回答と一緒に、コンテンツごとに見直せます。",
     src: "/images/login/review-list.webp",
     alt: "復習リストの画面",
     aspect: "aspect-[1400/805]",
