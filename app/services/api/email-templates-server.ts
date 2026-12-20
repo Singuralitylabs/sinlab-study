@@ -234,8 +234,7 @@ export async function loadEmailTextsWithDraft(
 }
 
 export type TestSendClaim =
-  | { allowed: true; release: () => Promise<void> }
-  | { allowed: false; error: string | null };
+  { allowed: true; release: () => Promise<void> } | { allowed: false; error: string | null };
 
 /**
  * Claims one of today's test sends (JST, all admins together) through `claim_email_test_send()`,

@@ -83,10 +83,7 @@ export function isForeignCheckoutSession(session: Stripe.Checkout.Session): bool
  * would be held forever).
  */
 export type CheckoutSessionRejection =
-  | "foreign"
-  | "user_unidentified"
-  | "missing_stripe_ids"
-  | "owner_mismatch";
+  "foreign" | "user_unidentified" | "missing_stripe_ids" | "owner_mismatch";
 
 export const CHECKOUT_SESSION_REJECTION_MESSAGES: Record<CheckoutSessionRejection, string> = {
   foreign: "このアプリで作成したCheckoutセッションではありません",

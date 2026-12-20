@@ -1123,8 +1123,7 @@ export const PlaygroundTemplateSchema = z
 export type PlaygroundTemplateInput = z.infer<typeof PlaygroundTemplateSchema>;
 
 export type ValidationResult<T> =
-  | { success: true; data: T }
-  | { success: false; response: NextResponse };
+  { success: true; data: T } | { success: false; response: NextResponse };
 
 /**
  * Parses the body as JSON and validates it; both JSON and schema failures return 400 in the

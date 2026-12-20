@@ -18,10 +18,7 @@ export interface ReviewUsageRow {
 }
 
 export type ReviewLimitReason =
-  | "trial_lifetime"
-  | "submission_reviewed"
-  | "content_daily"
-  | "user_daily";
+  "trial_lifetime" | "submission_reviewed" | "content_daily" | "user_daily";
 
 export type ReviewLimitDecision =
   | { kind: "processing"; reviewId: number }

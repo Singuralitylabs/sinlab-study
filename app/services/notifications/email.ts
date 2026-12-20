@@ -15,8 +15,7 @@ export type EmailContent = {
 };
 
 export type SendEmailResult =
-  | { status: "sent"; messageId: string | null }
-  | { status: "failed"; error: string };
+  { status: "sent"; messageId: string | null } | { status: "failed"; error: string };
 
 /**
  * Display name for the From header. Control characters (header injection) and the characters that
