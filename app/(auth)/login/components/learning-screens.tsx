@@ -10,8 +10,12 @@ type Step = {
   aspect: string;
 };
 
-// Screenshots of the real app screens (public/images/login/). The AI review and review list
-// screens are cropped to results only, so they show no submission or model-answer code.
+// Screenshots of the real app screens (public/images/login/). The exercise, AI review and review
+// list screens are the real components filled with made-up data: an exercise that is not in any
+// course, and made-up records on real Web development basics contents. So no learner's records and
+// no real exercise's model answer appear on this public page. The records use those exercises'
+// real requirement names: retake the review list when the contents or their rubrics change, and
+// the others when those screens change, or this section describes an app that no longer exists.
 const STEPS: Step[] = [
   {
     title: "動画で学ぶ",
@@ -25,28 +29,30 @@ const STEPS: Step[] = [
     description: "要点とコード例を、自分のペースで読み返せます。",
     src: "/images/login/article.webp",
     alt: "解説記事の画面",
-    aspect: "aspect-[959/392]",
+    aspect: "aspect-[1400/613]",
   },
   {
     title: "課題を提出する",
-    description: "学んだことを、コードを書いて提出します。",
+    description: "学んだことを、コードを書いて提出します。迷ったら、シンラビにヒントを聞けます。",
     src: "/images/login/exercise.webp",
     alt: "課題提出の画面",
-    aspect: "aspect-[16/10]",
+    aspect: "aspect-[1400/1596]",
   },
   {
     title: "AIがすぐにレビュー",
-    description: "提出するとすぐに、達成度とコメントが届きます。",
+    description:
+      "提出するとすぐに、達成度とコメントが届きます。足りないところは、コードの該当箇所と直し方のヒントも示します。",
     src: "/images/login/ai-review.webp",
     alt: "AIレビュー結果の画面",
-    aspect: "aspect-[877/657]",
+    aspect: "aspect-[1400/1072]",
   },
   {
     title: "復習リストで振り返る",
-    description: "部分的・未達成だった点が集まり、再提出で達成すると克服済みに移ります。",
+    description:
+      "AIレビューで足りなかった点が自動でたまり、自分のメモやシンラビに相談して残した回答と一緒に、コンテンツごとに見直せます。",
     src: "/images/login/review-list.webp",
     alt: "復習リストの画面",
-    aspect: "aspect-[16/10]",
+    aspect: "aspect-[1400/805]",
   },
 ];
 
@@ -64,7 +70,7 @@ export function LearningScreens() {
           学習の流れ
         </h2>
         <p className="text-[13px] leading-relaxed text-muted-foreground lg:text-sm">
-          動画・解説記事で学び、課題を提出すると、すぐにAIのレビューが届きます。課題でつまずいた点は復習リストで振り返れます。
+          動画・解説記事で学び、課題を提出すると、すぐにAIのレビューが届きます。つまずいた点や覚えておきたいことは、復習リストで振り返れます。
         </p>
       </div>
       <ol className="mx-auto max-w-3xl space-y-10 lg:space-y-12">
@@ -87,8 +93,8 @@ export function LearningScreens() {
             {index === 0 && LOGIN_CLIP_URL ? (
               <YouTubeEmbed url={LOGIN_CLIP_URL} className="border border-border shadow-md" />
             ) : (
-              // Crop to a fixed frame anchored to the top so the top of the screen (title, start of
-              // the body) is visible even for tall screenshots.
+              // aspect is each image's own ratio, so nothing is cut off; the top anchor only matters
+              // if a replaced image no longer matches it.
               <div className={`${FRAME} ${aspect}`}>
                 <Image
                   src={src}
