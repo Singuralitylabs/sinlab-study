@@ -225,6 +225,27 @@ describe("MarkdownRenderer", () => {
     expect(html).toContain("**記号**");
   });
 
+  it.each([
+    "価格は1,000円（*1）です。送料は別です（*2）。",
+    "名前*（必須）、住所*（必須）",
+    "「*p」と「*q」を使う",
+  ])("注の印の * が2つあっても、斜体にせずそのまま出す: %s", (content) => {
+    const html = renderToStaticMarkup(createElement(MarkdownRenderer, { content }));
+
+    expect(html).toContain(`<p>${content}</p>`);
+  });
+
+  it("太字・斜体・注の印が混ざっても、太字と斜体だけが効く", () => {
+    const content = "**番号札（ID）**と *強調* と（*1）**必須（要）**と ***両方*** も";
+
+    const html = renderToStaticMarkup(createElement(MarkdownRenderer, { content }));
+
+    expect(html).toContain(
+      "<strong>番号札（ID）</strong>と <em>強調</em> と（*1）<strong>必須（要）</strong>と"
+    );
+    expect(html).toContain("<em><strong>両方</strong></em> も");
+  });
+
   it("表の中と、改行つきのメモでも太字になる", () => {
     const table = renderToStaticMarkup(
       createElement(MarkdownRenderer, { content: "| 項目 |\n|---|\n| **名前（db）**とポート |" })
