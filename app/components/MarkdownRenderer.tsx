@@ -19,6 +19,7 @@ import { visit } from "unist-util-visit";
 import { isExternalHref } from "@/app/lib/external-link";
 import hcl from "@/app/lib/highlight-hcl";
 import { resolveMarkdownImageWidth } from "@/app/lib/markdown-image-width";
+import { remarkCjkEmphasis } from "@/app/lib/remark-cjk-emphasis";
 import { remarkSoftBreaks } from "@/app/lib/remark-soft-breaks";
 import { cn } from "@/lib/utils";
 
@@ -210,7 +211,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       )}
     >
       <ReactMarkdown
-        remarkPlugins={breaks ? [remarkGfm, remarkSoftBreaks] : [remarkGfm]}
+        remarkPlugins={
+          breaks ? [remarkGfm, remarkCjkEmphasis, remarkSoftBreaks] : [remarkGfm, remarkCjkEmphasis]
+        }
         rehypePlugins={[rehypeHighlightSubset]}
         components={{ pre: MarkdownPre, table: MarkdownTable, img: MarkdownImage, a: MarkdownLink }}
       >

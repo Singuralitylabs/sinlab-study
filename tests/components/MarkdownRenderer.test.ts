@@ -200,4 +200,40 @@ describe("MarkdownRenderer", () => {
     expect(html).toContain('title="キャプション"');
     expect(html).toContain("max-width:100%");
   });
+
+  // Without the CJK rule, CommonMark leaves these markers on screen (#672).
+  it.each([
+    ["**番号札（ID）**で覚える", "<strong>番号札（ID）</strong>で覚える"],
+    ["窓口は**「読む情報」**です", "窓口は<strong>「読む情報」</strong>です"],
+    ["**先に決めます。**次に作ります", "<strong>先に決めます。</strong>次に作ります"],
+    ["設定は**`main`**に置く", "設定は<strong><code>main</code></strong>に置く"],
+  ])("日本語が続く太字も、記号を残さず太字にする: %s", (content, expected) => {
+    const html = renderToStaticMarkup(createElement(MarkdownRenderer, { content }));
+
+    expect(html).toContain(expected);
+    expect(html).not.toContain("**");
+  });
+
+  it("太字ではないアスタリスクは、そのまま文字で出す", () => {
+    const content = "2 ** 3 は 8、`a ** b` はコード、\\*\\*記号\\*\\*";
+
+    const html = renderToStaticMarkup(createElement(MarkdownRenderer, { content }));
+
+    expect(html).not.toContain("<strong>");
+    expect(html).toContain("2 ** 3 は 8");
+    expect(html).toContain("<code>a ** b</code>");
+    expect(html).toContain("**記号**");
+  });
+
+  it("表の中と、改行つきのメモでも太字になる", () => {
+    const table = renderToStaticMarkup(
+      createElement(MarkdownRenderer, { content: "| 項目 |\n|---|\n| **名前（db）**とポート |" })
+    );
+    const memo = renderToStaticMarkup(
+      createElement(MarkdownRenderer, { content: "**名前（db）**と\nポート", breaks: true })
+    );
+
+    expect(table).toMatch(/<td>.*<strong>名前（db）<\/strong>とポート/);
+    expect(memo).toMatch(/<strong>名前（db）<\/strong>と<br\/>\s*ポート/);
+  });
 });
