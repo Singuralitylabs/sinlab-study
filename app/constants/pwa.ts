@@ -11,11 +11,10 @@ export const PWA_PUBLIC_PATHS = [
 export const PWA_NAME = "Sinlab Study";
 
 /**
- * Manifest and viewport theme colors are sRGB stand-ins for the light/dark tokens in
+ * Manifest and viewport theme colors are sRGB stand-ins for the :root tokens in
  * globals.css (oklch is not valid in a web manifest).
  */
-export const PWA_THEME_COLOR_LIGHT = "#2451d6";
-export const PWA_THEME_COLOR_DARK = "#6b93f0";
+export const PWA_THEME_COLOR = "#2451d6";
 export const PWA_BACKGROUND_COLOR = "#f3f6fb";
 
 export const INSTALL_PROMPT_DISMISS_KEY = "sinlab-pwa-install-dismissed";
