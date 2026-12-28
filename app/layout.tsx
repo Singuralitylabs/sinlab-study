@@ -1,11 +1,9 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { ColorSchemeSync } from "./components/ColorSchemeSync";
 import { ServiceWorkerRegistration } from "./components/ServiceWorkerRegistration";
 import { OGP_IMAGE_ALT, OGP_IMAGE_PATH, SITE_DESCRIPTION, SITE_TITLE } from "./constants/ogp";
-import { PWA_NAME, PWA_THEME_COLOR_DARK, PWA_THEME_COLOR_LIGHT } from "./constants/pwa";
-import { buildColorSchemeInitScript } from "./lib/color-scheme";
+import { PWA_NAME, PWA_THEME_COLOR } from "./constants/pwa";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -49,10 +47,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: PWA_THEME_COLOR_LIGHT },
-    { media: "(prefers-color-scheme: dark)", color: PWA_THEME_COLOR_DARK },
-  ],
+  themeColor: PWA_THEME_COLOR,
 };
 
 export default function RootLayout({
@@ -61,17 +56,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ja" suppressHydrationWarning>
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: buildColorSchemeInitScript(),
-          }}
-        />
-      </head>
+    <html lang="ja">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <div className="min-h-screen">{children}</div>
-        <ColorSchemeSync />
         <ServiceWorkerRegistration />
         <Analytics />
       </body>

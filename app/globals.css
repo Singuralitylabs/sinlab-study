@@ -2,9 +2,16 @@
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
 
+/*
+ * The site is always light: nothing adds .dark, whatever the OS setting. Keep this variant anyway;
+ * without it Tailwind compiles every dark: utility to prefers-color-scheme and dark-mode devices
+ * would get a half-dark page. The .dark tokens are kept so a user-facing toggle can be added later.
+ */
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  /* "only" also opts out of browsers' automatic darkening, which plain "light" does not. */
+  color-scheme: only light;
   --background: oklch(0.97 0.012 240);
   --foreground: oklch(0.2 0.025 250);
   --card: oklch(0.995 0.004 240);

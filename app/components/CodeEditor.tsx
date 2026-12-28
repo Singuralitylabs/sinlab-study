@@ -70,7 +70,7 @@ export function CodeEditor({
   placeholder,
   minHeight = DEFAULT_MIN_HEIGHT,
 }: CodeEditorProps) {
-  // Read the .dark class set before first paint so dark users don't mount in light first.
+  // Always false today: nothing adds .dark (see globals.css). Kept with the .dark tokens.
   const isDark = useSyncExternalStore(
     subscribeDarkClass,
     getDarkClassSnapshot,
