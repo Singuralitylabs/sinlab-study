@@ -77,7 +77,7 @@ export function QuizForm({
   const [updatedNotice, setUpdatedNotice] = useState<string | null>(null);
   const [themeNotice, setThemeNotice] = useState<ThemeCompletionNotice | null>(null);
 
-  // router.refresh() (after grading, or from the completion button) can bring a question set an
+  // router.refresh() (after completion is recorded) can bring a question set an
   // admin changed meanwhile, even while a grade request is in flight. Results and errors are kept
   // with the version they were produced for and shown only while it is still current, so a late
   // response can never put old results under new text (ids are kept across edits).
@@ -109,11 +109,6 @@ export function QuizForm({
   // Set while a completion record is in flight or sent but the refresh that turns
   // initialCompleted true has not landed yet, so a quick re-answer does not post a second time.
   const completionPending = useRef(false);
-  useEffect(() => {
-    // Once the saved progress says completed it guards by itself; clearing the flag lets a later
-    // un-complete (completion button) followed by a re-answer record again.
-    if (initialCompleted) completionPending.current = false;
-  }, [initialCompleted]);
 
   const markCompleted = useCallback(async () => {
     completionPending.current = true;
@@ -132,7 +127,7 @@ export function QuizForm({
       setProgressWarning(null);
       const body = await response.json().catch(() => null);
       setThemeNotice(noticeFromProgressBody(true, body));
-      // Re-render the server page so the completion button reflects the new progress.
+      // Re-render the server page so the completion status reflects the new progress.
       router.refresh();
     } catch {
       completionPending.current = false;

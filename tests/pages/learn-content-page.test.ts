@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/app/services/auth/server-auth");
 vi.mock("@/app/services/api/slides-server");
 vi.mock("@/app/services/api/stream-server");
+vi.mock("@/app/services/api/quiz-server");
 vi.mock("@/app/services/api/upgrade-price-server", () => ({
   fetchUpgradePriceLabel: vi.fn().mockResolvedValue("月額1,500円（税込）"),
 }));
@@ -71,7 +72,8 @@ vi.mock("@/app/components/YouTubeEmbed", () => ({
   YouTubeEmbed: () => createElement("div", { "data-testid": "youtube-embed" }),
 }));
 vi.mock("@/app/(authenticated)/learn/[themeId]/[phaseId]/[contentId]/CompleteButton", () => ({
-  CompleteButton: () => createElement("div", { "data-testid": "complete-button" }),
+  CompleteButton: ({ canUndo = true }: { canUndo?: boolean }) =>
+    createElement("div", { "data-testid": "complete-button", "data-can-undo": String(canUndo) }),
 }));
 vi.mock("@/app/(authenticated)/learn/[themeId]/[phaseId]/[contentId]/SubmissionForm", () => ({
   SubmissionForm: () => null,
@@ -90,6 +92,7 @@ import {
   fetchThemeNavigationIndex,
   fetchUserProgressByContentId,
 } from "@/app/services/api/learning-server";
+import { fetchQuizQuestions } from "@/app/services/api/quiz-server";
 import {
   buildReviewItemQuestionForContent,
   fetchSavedChatTurnsForContent,
@@ -1152,6 +1155,61 @@ describe("演習の再挑戦（#355）", () => {
 
     expect(html).not.toContain(">課題提出<");
     expect(html).toContain("非公開コンテンツのプレビュー中は課題提出・AIレビューを利用できません");
+  });
+});
+
+describe("クイズの完了ボタン（#567・#676）", () => {
+  const question = {
+    id: 1,
+    revision: "r1",
+    question_type: "single",
+    question: "設問文",
+    choices: ["A", "B"],
+    hint: null,
+  };
+
+  const renderQuiz = ({
+    isCompleted,
+    questions = [question],
+    error = null,
+  }: {
+    isCompleted: boolean;
+    questions?: unknown[];
+    error?: unknown;
+  }) => {
+    setup({ userStatus: "active", isOpenToTrial: true });
+    vi.mocked(fetchContentById).mockResolvedValue({
+      data: slideContent({ content_type: "quiz", pdf_url: null, is_open_to_trial: true }),
+      error: null,
+    } as never);
+    vi.mocked(fetchQuizQuestions).mockResolvedValue({ data: questions, error } as never);
+    vi.mocked(fetchUserProgressByContentId).mockResolvedValueOnce({
+      isCompleted,
+      retryStartedAt: null,
+    } as never);
+    return render();
+  };
+
+  it("未完了で設問を表示できるときは、手動の完了ボタンを出さない", async () => {
+    expect(await renderQuiz({ isCompleted: false })).not.toContain('data-testid="complete-button"');
+  });
+
+  it("完了後は、未完了に戻せない表示にする", async () => {
+    expect(await renderQuiz({ isCompleted: true })).toContain('data-can-undo="false"');
+  });
+
+  it("設問を表示できないときは、未完了でも完了ボタンを残す", async () => {
+    expect(await renderQuiz({ isCompleted: false, questions: [] })).toContain(
+      'data-testid="complete-button"'
+    );
+    expect(
+      await renderQuiz({ isCompleted: false, questions: [], error: new Error("x") })
+    ).toContain('data-testid="complete-button"');
+  });
+
+  it("クイズ以外は、これまでどおり未完了に戻せる", async () => {
+    setup({ userStatus: "active", isOpenToTrial: true });
+    expect(await render()).toContain('data-can-undo="true"');
   });
 });
 
