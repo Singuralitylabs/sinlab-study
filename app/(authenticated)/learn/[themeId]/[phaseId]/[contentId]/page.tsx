@@ -350,8 +350,8 @@ export default async function ContentPage({ params, searchParams }: PageProps) {
   ]);
   const { requiresPass: requiresReviewPass, passUnachievable, hasPassingReview } = reviewPassState;
   // An uncompleted quiz gets no manual button: only an all-correct attempt completes it
-  // (QuizForm, #567). It stays once completed so the learner can undo, and when the questions
-  // could not be shown (load error, none registered) so the learner is not left unable to finish.
+  // (QuizForm, #567). The button stays when the questions could not be shown (load error, none
+  // registered) so the learner is not left unable to finish; once completed it only shows the state.
   const quizCompletesByAnswer =
     content.content_type === "quiz" && !isCompleted && !quizError && quizQuestions.length > 0;
 
@@ -706,12 +706,12 @@ export default async function ContentPage({ params, searchParams }: PageProps) {
               }
             />
           ) : quizCompletesByAnswer ? null : (
-            // Keyed by the saved state so router.refresh() after a quiz answer remounts it.
+            // Keyed by the saved state so a router.refresh() that brings newer progress remounts it.
             <CompleteButton
               key={String(isCompleted)}
               contentId={contentIdNum}
               initialCompleted={isCompleted}
-              refreshOnToggle={content.content_type === "quiz"}
+              canUndo={content.content_type !== "quiz"}
             />
           )}
         </div>

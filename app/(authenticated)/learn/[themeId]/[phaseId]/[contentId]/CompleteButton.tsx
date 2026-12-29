@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckCircle, Circle, Loader2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ThemeCompletionDialog } from "@/app/components/ThemeCompletionDialog";
 import {
@@ -14,19 +13,17 @@ interface CompleteButtonProps {
   contentId: number;
   initialCompleted: boolean;
   /**
-   * Only the quiz page needs this (QuizForm decides from the saved progress whether to record
-   * completion after a re-answer). Elsewhere a refresh is costly: a slide page re-issues its
-   * signed URL, which makes the PDF viewer reload the document.
+   * false on a quiz: an uncompleted quiz has no manual button, so a learner who undid it by
+   * mistake could not get the completion back without answering everything correctly again.
    */
-  refreshOnToggle?: boolean;
+  canUndo?: boolean;
 }
 
 export function CompleteButton({
   contentId,
   initialCompleted,
-  refreshOnToggle = false,
+  canUndo = true,
 }: CompleteButtonProps) {
-  const router = useRouter();
   const [isCompleted, setIsCompleted] = useState(initialCompleted);
   const [isLoading, setIsLoading] = useState(false);
   const [themeNotice, setThemeNotice] = useState<ThemeCompletionNotice | null>(null);
@@ -51,9 +48,6 @@ export function CompleteButton({
         const body = await response.json().catch(() => null);
         setIsCompleted(nextCompleted);
         setThemeNotice(noticeFromProgressBody(nextCompleted, body));
-        if (refreshOnToggle) {
-          router.refresh();
-        }
       } else {
         console.error("進捗更新エラー");
       }
@@ -72,27 +66,34 @@ export function CompleteButton({
           notice={themeNotice}
         />
       )}
-      <Button
-        onClick={handleToggle}
-        disabled={isLoading}
-        variant={isCompleted ? "secondary" : "default"}
-        size="lg"
-        className={`w-full ${isCompleted ? "border-success/30 bg-success/10 text-success hover:bg-success/20" : ""}`}
-      >
-        {isLoading ? (
-          <Loader2 className="h-5 w-5 animate-spin" />
-        ) : isCompleted ? (
-          <>
-            <CheckCircle className="h-5 w-5" />
-            完了済み（クリックで未完了に戻す）
-          </>
-        ) : (
-          <>
-            <Circle className="h-5 w-5" />
-            このコンテンツを完了としてマーク
-          </>
-        )}
-      </Button>
+      {isCompleted && !canUndo ? (
+        <div className="flex w-full items-center justify-center gap-2 rounded-md border border-success/30 bg-success/10 px-4 py-3 text-success">
+          <CheckCircle className="h-5 w-5" />
+          完了済み
+        </div>
+      ) : (
+        <Button
+          onClick={handleToggle}
+          disabled={isLoading}
+          variant={isCompleted ? "secondary" : "default"}
+          size="lg"
+          className={`w-full ${isCompleted ? "border-success/30 bg-success/10 text-success hover:bg-success/20" : ""}`}
+        >
+          {isLoading ? (
+            <Loader2 className="h-5 w-5 animate-spin" />
+          ) : isCompleted ? (
+            <>
+              <CheckCircle className="h-5 w-5" />
+              完了済み（クリックで未完了に戻す）
+            </>
+          ) : (
+            <>
+              <Circle className="h-5 w-5" />
+              このコンテンツを完了としてマーク
+            </>
+          )}
+        </Button>
+      )}
     </>
   );
 }
