@@ -5,6 +5,8 @@ vi.mock("@/app/services/auth/server-auth");
 vi.mock("@/app/services/api/learning-server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/services/api/learning-server")>()),
   fetchThemeById: vi.fn(),
+  fetchComingSoonThemes: vi.fn(),
+  fetchComingSoonPhases: vi.fn(),
   fetchPhasesByThemeId: vi.fn(),
   fetchContentSummariesByPhaseIds: vi.fn(),
   fetchUserProgressByContentIds: vi.fn(),
@@ -19,6 +21,8 @@ vi.mock("@/app/services/api/upgrade-price-server", () => ({
 
 import ThemePage from "@/app/(authenticated)/learn/[themeId]/page";
 import {
+  fetchComingSoonPhases,
+  fetchComingSoonThemes,
   fetchContentSummariesByPhaseIds,
   fetchPhasesByThemeId,
   fetchThemeById,
@@ -215,5 +219,67 @@ describe("テーマ完了バナーのマスコット", () => {
 
     expect(html).toContain("おめでとうございます");
     expect(html).toContain("お祝いするシンラビ");
+  });
+});
+
+describe("準備中テーマのフェーズ一覧 (#678)", () => {
+  const comingSoonTheme = {
+    id: 1,
+    name: "準備中テーマ",
+    description: "準備中の説明",
+    image_url: null,
+    display_order: 1,
+  };
+  const phase = (id: number, theme_id: number, name: string, is_appendix = false) => ({
+    id,
+    theme_id,
+    name,
+    description: `${name}の説明`,
+    is_appendix,
+  });
+
+  beforeEach(() => {
+    setup("active", []);
+    vi.mocked(fetchThemeById).mockResolvedValue({ data: null, error: null });
+    vi.mocked(fetchComingSoonThemes).mockResolvedValue([comingSoonTheme]);
+    vi.mocked(fetchComingSoonPhases).mockResolvedValue([
+      phase(2, 1, "はじめの一歩"),
+      phase(3, 1, "おまけ", true),
+      phase(9, 8, "別テーマのフェーズ"),
+    ]);
+  });
+
+  it("そのテーマのフェーズの名前と説明を、リンクなしで出す", async () => {
+    const html = await render();
+
+    expect(html).toContain("準備中の説明");
+    expect(html).toContain("変更になる場合があります");
+    expect(html).toContain("はじめの一歩の説明");
+    expect(html).toContain("おまけ");
+    expect(html).toContain("付録");
+    expect(html).not.toContain("別テーマのフェーズ");
+    expect(html).not.toContain('href="/learn/1');
+    expect(html).not.toContain("<details");
+    expect(fetchContentSummariesByPhaseIds).not.toHaveBeenCalled();
+  });
+
+  it("フェーズが0件なら404", async () => {
+    vi.mocked(fetchComingSoonPhases).mockResolvedValue([phase(9, 8, "別テーマのフェーズ")]);
+
+    await expect(render()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+  });
+
+  it("準備中でない未公開テーマは404", async () => {
+    vi.mocked(fetchComingSoonThemes).mockResolvedValue([]);
+
+    await expect(render()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+  });
+
+  it("公開中のテーマでは準備中テーマの RPC を呼ばない", async () => {
+    setup("active", []);
+    await render();
+
+    expect(fetchComingSoonThemes).not.toHaveBeenCalled();
+    expect(fetchComingSoonPhases).not.toHaveBeenCalled();
   });
 });

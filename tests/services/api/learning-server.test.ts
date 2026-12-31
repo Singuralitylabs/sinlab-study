@@ -4,6 +4,7 @@ import { createMockSupabaseClient, createQueryBuilder } from "@/tests/helpers/su
 vi.mock("@/app/services/api/supabase-server");
 
 import {
+  fetchComingSoonPhases,
   fetchComingSoonThemes,
   fetchContentById,
   fetchContentSummariesByPhaseId,
@@ -183,6 +184,29 @@ describe("fetchComingSoonThemes (#593)", () => {
     vi.mocked(createServerSupabaseClient).mockResolvedValue(mockClient as never);
 
     expect(await fetchComingSoonThemes()).toEqual([]);
+  });
+});
+
+describe("fetchComingSoonPhases (#678)", () => {
+  it("通常クライアントで get_coming_soon_phases RPC を呼び、テーブルは直接読まない", async () => {
+    const rows = [{ id: 1, theme_id: 5, name: "フェーズ1", description: null, is_appendix: false }];
+    const mockClient = createMockSupabaseClient({
+      rpcResults: { get_coming_soon_phases: { data: rows, error: null } },
+    });
+    vi.mocked(createServerSupabaseClient).mockResolvedValue(mockClient as never);
+
+    expect(await fetchComingSoonPhases()).toEqual(rows);
+    expect(mockClient.from).not.toHaveBeenCalled();
+    expect(createAdminSupabaseClient).not.toHaveBeenCalled();
+  });
+
+  it("RPC エラー時（関数が未適用の DB を含む）は空配列", async () => {
+    const mockClient = createMockSupabaseClient({
+      rpcResults: { get_coming_soon_phases: { data: null, error: dbError } },
+    });
+    vi.mocked(createServerSupabaseClient).mockResolvedValue(mockClient as never);
+
+    expect(await fetchComingSoonPhases()).toEqual([]);
   });
 });
 

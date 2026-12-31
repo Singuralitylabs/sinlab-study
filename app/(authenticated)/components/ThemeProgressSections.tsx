@@ -1,4 +1,4 @@
-import { Award, BookOpen, CheckCircle, Clock, Hourglass } from "lucide-react";
+import { Award, BookOpen, CheckCircle, ChevronRight, Clock, Hourglass } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -173,15 +173,18 @@ export function ThemeCard({
 }
 
 /**
- * Not-yet-released theme on /learn (#593). Deliberately not a Link: the theme's phases and
- * contents are hidden by RLS, so a link would only lead to a 404. Never shows a release date.
+ * Not-yet-released theme on /learn (#593). Links to the phase list (#678) only when phases are
+ * registered: the theme page is a 404 without them. Never shows a release date.
  */
-export function ComingSoonThemeCard({ theme }: { theme: ComingSoonTheme }) {
-  return (
-    <Card
-      aria-disabled="true"
-      className="h-full gap-6 overflow-hidden border-dashed bg-muted/40 opacity-70"
-    >
+export function ComingSoonThemeCard({
+  theme,
+  hasPhases,
+}: {
+  theme: ComingSoonTheme;
+  hasPhases: boolean;
+}) {
+  const body = (
+    <>
       <div className="relative aspect-video w-full bg-linear-to-br from-muted to-muted/60 grayscale">
         {theme.image_url ? (
           <Image
@@ -210,7 +213,32 @@ export function ComingSoonThemeCard({ theme }: { theme: ComingSoonTheme }) {
         {theme.description && (
           <p className="text-sm text-muted-foreground line-clamp-2">{theme.description}</p>
         )}
+        {hasPhases && (
+          <p className="inline-flex items-center gap-1 text-sm font-medium text-primary group-hover:underline">
+            フェーズ一覧を見る
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </p>
+        )}
       </CardContent>
+    </>
+  );
+
+  if (hasPhases) {
+    return (
+      <Card className="h-full overflow-hidden border-dashed bg-muted/40 opacity-70 transition-all hover:opacity-100 hover:shadow-md focus-within:opacity-100">
+        <Link href={`/learn/${theme.id}`} className="group flex min-h-0 flex-1 flex-col gap-6">
+          {body}
+        </Link>
+      </Card>
+    );
+  }
+
+  return (
+    <Card
+      aria-disabled="true"
+      className="h-full gap-6 overflow-hidden border-dashed bg-muted/40 opacity-70"
+    >
+      {body}
     </Card>
   );
 }

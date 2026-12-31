@@ -10,11 +10,13 @@ vi.mock("@/app/services/api/learning-server", async (importOriginal) => ({
   fetchPublishedThemes: vi.fn(),
   fetchThemeProgressSummaries: vi.fn(),
   fetchComingSoonThemes: vi.fn(),
+  fetchComingSoonPhases: vi.fn(),
 }));
 vi.mock("next/image", () => ({ default: () => null }));
 
 import LearnPage from "@/app/(authenticated)/learn/page";
 import {
+  fetchComingSoonPhases,
   fetchComingSoonThemes,
   fetchPublishedThemes,
   fetchThemeProgressSummaries,
@@ -58,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(fetchThemeProgressSummaries).mockResolvedValue({ data: [], error: null } as never);
   vi.mocked(fetchComingSoonThemes).mockResolvedValue([comingSoon]);
+  vi.mocked(fetchComingSoonPhases).mockResolvedValue([]);
 });
 
 describe("学習コンテンツ一覧の準備中テーマ (#593)", () => {
@@ -76,6 +79,23 @@ describe("学習コンテンツ一覧の準備中テーマ (#593)", () => {
     expect(text).toContain("coming soon...");
     expect(root.querySelector('a[href="/learn/1"]')).not.toBeNull();
     expect(root.querySelector('a[href="/learn/20"]')).toBeNull();
+  });
+
+  it("フェーズが登録された準備中テーマだけ、カードを開けるようにする (#678)", async () => {
+    setRole("member");
+    vi.mocked(fetchPublishedThemes).mockResolvedValue({ data: [], error: null } as never);
+    vi.mocked(fetchComingSoonThemes).mockResolvedValue([
+      comingSoon,
+      { ...comingSoon, id: 21, name: "フェーズ未登録" },
+    ]);
+    vi.mocked(fetchComingSoonPhases).mockResolvedValue([
+      { id: 1, theme_id: 20, name: "フェーズ1", description: null, is_appendix: false },
+    ]);
+
+    const root = await render();
+
+    expect(root.querySelector('a[href="/learn/20"]')).not.toBeNull();
+    expect(root.querySelector('a[href="/learn/21"]')).toBeNull();
   });
 
   it("公開テーマが0件でも、準備中テーマがあれば空表示にしない", async () => {
@@ -104,6 +124,7 @@ describe("学習コンテンツ一覧の準備中テーマ (#593)", () => {
       const root = await render();
 
       expect(fetchComingSoonThemes).not.toHaveBeenCalled();
+      expect(fetchComingSoonPhases).not.toHaveBeenCalled();
       expect(root.textContent).not.toContain("coming soon...");
       const cards = [...root.querySelectorAll('[data-slot="card"]')];
       const badgeOf = (name: string) =>

@@ -1555,6 +1555,16 @@ export type Database = {
         Args: { p_content_id: number; p_content_type: string };
         Returns: boolean;
       };
+      get_coming_soon_phases: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          description: string;
+          id: number;
+          is_appendix: boolean;
+          name: string;
+          theme_id: number;
+        }[];
+      };
       get_coming_soon_themes: {
         Args: Record<PropertyKey, never>;
         Returns: {

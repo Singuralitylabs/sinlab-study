@@ -3,6 +3,7 @@ import { PageTitle } from "@/app/components/PageTitle";
 import { UnpublishedBadge } from "@/app/components/UnpublishedBadge";
 import { isCertificateEligible, isThemeCompleted } from "@/app/lib/certificate";
 import {
+  fetchComingSoonPhases,
   fetchComingSoonThemes,
   fetchPublishedThemes,
   fetchThemeProgressSummaries,
@@ -19,13 +20,16 @@ export default async function LearnPage() {
   // Managers already get unpublished themes (coming-soon ones included) from fetchPublishedThemes,
   // so fetching them again would list those themes twice.
   const isManager = checkContentPermissions(userRole);
-  const [{ data: themes }, { data: progressData }, comingSoonThemes] = await Promise.all([
-    fetchPublishedThemes(userRole),
-    userId
-      ? fetchThemeProgressSummaries(userId)
-      : Promise.resolve({ data: [] as ThemeProgressSummary[], error: null }),
-    isManager ? Promise.resolve([]) : fetchComingSoonThemes(),
-  ]);
+  const [{ data: themes }, { data: progressData }, comingSoonThemes, comingSoonPhases] =
+    await Promise.all([
+      fetchPublishedThemes(userRole),
+      userId
+        ? fetchThemeProgressSummaries(userId)
+        : Promise.resolve({ data: [] as ThemeProgressSummary[], error: null }),
+      isManager ? Promise.resolve([]) : fetchComingSoonThemes(),
+      isManager ? Promise.resolve([]) : fetchComingSoonPhases(),
+    ]);
+  const themeIdsWithPhases = new Set(comingSoonPhases.map((phase) => phase.theme_id));
 
   const progressByThemeId = new Map(
     (progressData ?? []).map((summary) => [summary.theme.id, summary])
@@ -75,7 +79,11 @@ export default async function LearnPage() {
             );
           })}
           {comingSoonThemes.map((theme) => (
-            <ComingSoonThemeCard key={`coming-soon-${theme.id}`} theme={theme} />
+            <ComingSoonThemeCard
+              key={`coming-soon-${theme.id}`}
+              theme={theme}
+              hasPhases={themeIdsWithPhases.has(theme.id)}
+            />
           ))}
         </div>
       )}
