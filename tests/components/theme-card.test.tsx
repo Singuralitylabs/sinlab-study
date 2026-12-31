@@ -103,6 +103,7 @@ describe("ComingSoonThemeCard (#593・#678)", () => {
     expect(link?.textContent).toContain("準備中テーマ");
     expect(link?.textContent).toContain("coming soon...");
     expect(link?.textContent).toContain("フェーズ一覧を見る");
+    expect(link?.textContent).toContain("準備中");
     expect(root.querySelector("[aria-disabled]")).toBeNull();
   });
 

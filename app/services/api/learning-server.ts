@@ -219,9 +219,11 @@ export async function fetchPublishedThemes(userRole: UserRoleType | null = null)
 
 /**
  * Not the generated RPC type: it marks every column non-null, but description / image_url /
- * display_order can be NULL.
+ * hero_image_url / display_order can be NULL. hero_image_url is optional because a DB without the
+ * #680 migration does not return it.
  */
 export type ComingSoonTheme = Pick<LearningTheme, "id" | "name" | "description" | "image_url"> & {
+  hero_image_url?: string | null;
   display_order: number | null;
 };
 
