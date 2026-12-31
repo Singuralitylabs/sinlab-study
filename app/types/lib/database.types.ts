@@ -1570,6 +1570,7 @@ export type Database = {
         Returns: {
           description: string;
           display_order: number;
+          hero_image_url: string;
           id: number;
           image_url: string;
           name: string;

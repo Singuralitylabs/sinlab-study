@@ -20,8 +20,13 @@ describe("ThemeHero", () => {
     expect(html).toContain("object-cover");
   });
 
-  it("どちらも無ければ何も描画しない", () => {
+  it("どちらも無ければ、印（badge）を渡しても何も描画しない", () => {
     expect(render(null, null)).toBe("");
+    expect(
+      renderToStaticMarkup(
+        <ThemeHero heroImageUrl={null} thumbnailUrl={null} badge={<span>準備中</span>} />
+      )
+    ).toBe("");
   });
 
   it("装飾画像なので alt は空にする", () => {
