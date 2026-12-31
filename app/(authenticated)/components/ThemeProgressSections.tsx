@@ -7,6 +7,7 @@ import { resolveStorageUrl } from "@/app/lib/storage-url";
 import type { ComingSoonTheme, ThemeProgressSummary } from "@/app/services/api/learning-server";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { ComingSoonImageBadge } from "./ComingSoonImageBadge";
 
 function percentOf({ totalContents, completedContents }: ThemeProgressSummary): number {
   return totalContents > 0 ? Math.round((completedContents / totalContents) * 100) : 0;
@@ -185,13 +186,14 @@ export function ComingSoonThemeCard({
 }) {
   const body = (
     <>
-      <div className="relative aspect-video w-full bg-linear-to-br from-muted to-muted/60 grayscale">
+      <div className="relative aspect-video w-full bg-linear-to-br from-muted to-muted/60">
+        {/* Dimmed here, not on the card, so the badge on the image stays readable. */}
         {theme.image_url ? (
           <Image
             src={resolveStorageUrl(theme.image_url)}
             alt={theme.name}
             fill
-            className="object-contain"
+            className="object-contain opacity-70 grayscale"
             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           />
         ) : (
@@ -199,6 +201,7 @@ export function ComingSoonThemeCard({
             <BookOpen className="h-10 w-10 text-muted-foreground/40" />
           </div>
         )}
+        <ComingSoonImageBadge />
       </div>
       <CardContent className="pt-4 pb-4 space-y-2">
         <div className="flex items-start gap-2 min-w-0">
@@ -225,7 +228,7 @@ export function ComingSoonThemeCard({
 
   if (hasPhases) {
     return (
-      <Card className="h-full overflow-hidden border-dashed bg-muted/40 opacity-70 transition-all hover:opacity-100 hover:shadow-md focus-within:opacity-100">
+      <Card className="h-full overflow-hidden border-dashed bg-muted/40 transition-all hover:shadow-md">
         <Link href={`/learn/${theme.id}`} className="group flex min-h-0 flex-1 flex-col gap-6">
           {body}
         </Link>
@@ -234,10 +237,7 @@ export function ComingSoonThemeCard({
   }
 
   return (
-    <Card
-      aria-disabled="true"
-      className="h-full gap-6 overflow-hidden border-dashed bg-muted/40 opacity-70"
-    >
+    <Card aria-disabled="true" className="h-full gap-6 overflow-hidden border-dashed bg-muted/40">
       {body}
     </Card>
   );

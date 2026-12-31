@@ -263,6 +263,30 @@ describe("準備中テーマのフェーズ一覧 (#678)", () => {
     expect(fetchContentSummariesByPhaseIds).not.toHaveBeenCalled();
   });
 
+  it("画像の右上に「準備中」を付け、専用の横長画像を優先する (#680)", async () => {
+    vi.mocked(fetchComingSoonThemes).mockResolvedValue([
+      {
+        ...comingSoonTheme,
+        image_url: "/storage/v1/object/public/thumbnails/theme-1/thumbnail.png",
+        hero_image_url: "/storage/v1/object/public/thumbnails/theme-1/hero.png",
+      },
+    ]);
+    const html = await render();
+
+    expect(html).toContain(encodeURIComponent("theme-1/hero.png"));
+    expect(html).not.toContain(encodeURIComponent("theme-1/thumbnail.png"));
+    // Badge on the image, note, and one per phase row; none beside the heading.
+    expect(html.slice(html.indexOf("<h1"), html.indexOf("</h1>") + 40)).not.toContain("準備中</");
+    expect(html).toMatch(/<img[^>]*>\s*<span[^>]*absolute[^>]*>.*?準備中<\/span>/);
+  });
+
+  it("画像がないテーマは、見出しの横に「準備中」を出す (#680)", async () => {
+    const html = await render();
+
+    expect(html).not.toContain("<img");
+    expect(html).toMatch(/<\/h1><span[^>]*>.*?準備中<\/span>/);
+  });
+
   it("フェーズが0件なら404", async () => {
     vi.mocked(fetchComingSoonPhases).mockResolvedValue([phase(9, 8, "別テーマのフェーズ")]);
 
