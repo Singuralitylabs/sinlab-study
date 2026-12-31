@@ -20,6 +20,8 @@ import {
 import { fetchCompletedAIReviewContentIds } from "@/app/services/api/ai-review-server";
 import {
   type ContentVisibilitySummary,
+  fetchComingSoonPhases,
+  fetchComingSoonThemes,
   fetchContentSummariesByPhaseIds,
   fetchPhasesByThemeId,
   fetchThemeById,
@@ -32,6 +34,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { ComingSoonThemeView } from "../components/ComingSoonThemeView";
 import { LearnContentRow } from "../components/LearnContentRow";
 import { LockedContentUpgradeCard } from "../components/LockedContentUpgradeCard";
 import { PhaseStatusIcon } from "../components/PhaseStatusIcon";
@@ -57,7 +60,17 @@ export default async function ThemePage({ params }: PageProps) {
   ]);
 
   if (!theme) {
-    notFound();
+    // Learners cannot read unpublished themes; a coming-soon one still shows its phase names.
+    const [comingSoonThemes, comingSoonPhases] = await Promise.all([
+      fetchComingSoonThemes(),
+      fetchComingSoonPhases(),
+    ]);
+    const comingSoonTheme = comingSoonThemes.find((t) => t.id === themeIdNum);
+    const themePhases = comingSoonPhases.filter((phase) => phase.theme_id === themeIdNum);
+    if (!comingSoonTheme || themePhases.length === 0) {
+      notFound();
+    }
+    return <ComingSoonThemeView theme={comingSoonTheme} phases={themePhases} />;
   }
 
   // Main phases first, then appendices (#556), so the two sections and prev/next agree.

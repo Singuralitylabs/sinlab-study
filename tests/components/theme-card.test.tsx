@@ -87,7 +87,7 @@ describe("ThemeCard", () => {
   });
 });
 
-describe("ComingSoonThemeCard (#593)", () => {
+describe("ComingSoonThemeCard (#593・#678)", () => {
   const theme = {
     id: 9,
     name: "準備中テーマ",
@@ -96,12 +96,23 @@ describe("ComingSoonThemeCard (#593)", () => {
     display_order: 5,
   };
 
-  it("名前・説明・coming soon を出し、リンクにしない", () => {
-    const html = renderToStaticMarkup(<ComingSoonThemeCard theme={theme} />);
+  it("フェーズがあれば、テーマページへのリンクにする", () => {
+    const html = renderToStaticMarkup(<ComingSoonThemeCard theme={theme} hasPhases />);
+    const root = new DOMParser().parseFromString(html, "text/html").body;
+    const link = root.querySelector('a[href="/learn/9"]');
+    expect(link?.textContent).toContain("準備中テーマ");
+    expect(link?.textContent).toContain("coming soon...");
+    expect(link?.textContent).toContain("フェーズ一覧を見る");
+    expect(root.querySelector("[aria-disabled]")).toBeNull();
+  });
+
+  it("フェーズがなければ、名前・説明・coming soon を出し、リンクにしない", () => {
+    const html = renderToStaticMarkup(<ComingSoonThemeCard theme={theme} hasPhases={false} />);
     const root = new DOMParser().parseFromString(html, "text/html").body;
     expect(root.textContent).toContain("準備中テーマ");
     expect(root.textContent).toContain("準備中の説明");
     expect(root.textContent).toContain("coming soon...");
+    expect(root.textContent).not.toContain("フェーズ一覧を見る");
     expect(root.querySelector("a")).toBeNull();
     expect(root.querySelector('[data-slot="card"]')?.getAttribute("aria-disabled")).toBe("true");
     expect(root.querySelector('[data-slot="progress"]')).toBeNull();

@@ -242,6 +242,27 @@ export async function fetchComingSoonThemes(): Promise<ComingSoonTheme[]> {
   return data ?? [];
 }
 
+/** Phase heading of a coming-soon theme (#678). description can be NULL, unlike the RPC type. */
+export type ComingSoonPhase = Pick<
+  LearningPhase,
+  "id" | "theme_id" | "name" | "description" | "is_appendix"
+>;
+
+/**
+ * Phase headings of every coming-soon theme, already in display order (#678). An RPC for the same
+ * reason as fetchComingSoonThemes(). Errors (including a DB without the function yet) degrade to an
+ * empty list, which leaves the cards closed as before.
+ */
+export async function fetchComingSoonPhases(): Promise<ComingSoonPhase[]> {
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.rpc("get_coming_soon_phases");
+  if (error) {
+    console.error("準備中テーマのフェーズ取得エラー:", error.message);
+    return [];
+  }
+  return data ?? [];
+}
+
 export interface ThemeProgressSummary {
   theme: LearningTheme;
   totalContents: number;
@@ -541,7 +562,9 @@ export async function fetchThemeById(
     supabase.from("learning_themes").select("*").eq("id", themeId).eq("is_deleted", false),
     userRole
   );
-  const { data, error } = await query.single();
+  // Not single(): learners open coming-soon themes (#678), whose row RLS hides, and that normal
+  // visit must not be logged as an error.
+  const { data, error } = await query.maybeSingle();
 
   if (error) {
     console.error("テーマ詳細取得エラー:", error.message);
