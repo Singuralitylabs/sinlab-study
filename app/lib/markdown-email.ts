@@ -1,7 +1,9 @@
 /**
  * Converts an announcement's Markdown body to plain text and simple HTML for email. A small
  * converter covering only what mail clients need (paragraphs, line breaks, headings,
- * bullet/numbered lists, code blocks, bold, inline code, links) with no added dependency. The HTML
+ * bullet/numbered lists, code blocks, bold, inline code, links) with no added dependency. Images
+ * are replaced with their description as text (never embedded): clients often block them, and the
+ * mail links to the in-app page. The HTML
  * version escapes all body text, including the inside of matched decorations, so raw HTML in the
  * body isn't rendered (same policy as the in-app react-markdown). Only http:// and https:// URLs
  * become <a>; others (javascript: etc.) stay as text. The body is entered in the admin screen and
@@ -118,11 +120,18 @@ function parseBlocks(markdown: string): Block[] {
  * Match inline decorations (inline code, links, bold) in a single scan. Substituting them one after
  * another would apply later substitutions inside the attributes of an already-built `<a
  * href="...">` or inside code, corrupting HTML/URLs, so no other decoration is applied inside a
- * matched range. Cap the characters read per match (even lines full of unclosed `[` / `**` / `` `
+ * matched range. The linked-image form comes before the link form, which would otherwise match its
+ * `[![...](...)` part and leave the rest as raw Markdown. Cap the characters read per match (even lines full of unclosed `[` / `**` / `` `
  * `` stop each scan at the cap, so time stays roughly proportional to line length).
  */
 const INLINE =
-  /`([^`\n]{1,300})`|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)|\*\*([^*\n]{1,300})\*\*/g;
+  /`([^`\n]{1,300})`|\[!\[([^\]\n]{0,300})\]\([^)\n]{1,2000}\)\]\((https?:\/\/[^\s)]{1,2000})\)|!\[([^\]\n]{0,300})\]\([^)\n]{1,2000}\)|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)|\*\*([^*\n]{1,300})\*\*/g;
+
+/** "画像" is the description the upload button inserts, so it adds nothing to the label. */
+function imageLabel(alt: string): string {
+  const description = alt.trim();
+  return description === "" || description === "画像" ? "［画像］" : `［画像: ${description}］`;
+}
 
 function renderInline(raw: string, format: "text" | "html"): string {
   const plain = (value: string) => (format === "html" ? escapeHtml(value) : value);
@@ -130,12 +139,16 @@ function renderInline(raw: string, format: "text" | "html"): string {
   let last = 0;
   for (const match of raw.matchAll(INLINE)) {
     output += plain(raw.slice(last, match.index));
-    const [whole, code, linkText, linkUrl, bold] = match;
+    const [whole, code, linkedAlt, linkedUrl, imageAlt, plainLinkText, plainLinkUrl, bold] = match;
+    const linkText = linkedAlt !== undefined ? imageLabel(linkedAlt) : plainLinkText;
+    const linkUrl = linkedUrl ?? plainLinkUrl;
     if (code !== undefined) {
       output +=
         format === "html"
           ? `<code style="background:#f4f4f5;padding:0 4px;border-radius:4px;">${escapeHtml(code)}</code>`
           : code;
+    } else if (imageAlt !== undefined) {
+      output += plain(imageLabel(imageAlt));
     } else if (linkText !== undefined && linkUrl !== undefined) {
       output +=
         format === "html"

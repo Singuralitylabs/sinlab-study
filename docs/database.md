@@ -222,6 +222,7 @@ Stripe Webhookイベントの処理権（claim）記録。`event.id`（`evt_...`
 
 - `published_at`: NULL なら下書き
 - `target_statuses`（`active` / `trial` の1つ以上。CHECK）/ `target_membership_types`（`community` / `general` の1つ以上。CHECK。NULL は全種別。指定するとお試しユーザー（会員種別 NULL）には見えない）
+- `image_url`: 見出し画像（任意・1枚。#682）。`learning_themes.image_url` と同じ相対パス（`/storage/v1/object/public/content-images/announcements/<UUID>.{ext}`）で保存し、表示時に `resolveStorageUrl()` で URL にする。NULL は画像なし
 - `send_email`: メールでも一斉送信するか。Cron の日次バッチが送り、対象者全員に送り終えた日に `email_sent_at` を記録する（対象を変更すると NULL に戻す）
 - `push_sent_at`: Web Push の一斉送信を終えた日時（`email_sent_at` と独立。対象変更で NULL に戻す。過去完了分は新規購読者へ積まない）
 - `created_by`: 作成者（`users.id`、`ON DELETE SET NULL`）。`is_deleted` で論理削除
@@ -535,7 +536,7 @@ RLSは有効化しているが、ポリシーは一切定義していない（se
 
 ### 6.8 storage.objects（thumbnails / slides / content-images バケット）
 
-テーマのサムネイルを保存する `thumbnails` と、Markdown 埋め込み画像の `content-images`（#376）は公開バケット（`public = true`）のため参照は制限しない。`content-images` は `file_size_limit = 5MiB`、`allowed_mime_types = png/jpeg/webp/gif`。キーは `content-{contentId}/<ランダムID>.{ext}`。スライドPDFを保存する `slides` は**非公開バケット**（`public = false`）で、参照はコンテンツの可視性に連動させる。書き込み系（INSERT / UPDATE / DELETE）は各バケットともコンテンツ管理者（admin / maintainer）に限定し、操作ごとに1本のポリシーへ統合している（`multiple_permissive_policies` 対策）。`get_user_role()` は `(select ...)` で包む。
+テーマのサムネイルを保存する `thumbnails` と、Markdown 埋め込み画像の `content-images`（#376）は公開バケット（`public = true`）のため参照は制限しない。`content-images` は `file_size_limit = 5MiB`、`allowed_mime_types = png/jpeg/webp/gif`。キーは、コンテンツの画像が `content-{contentId}/<ランダムID>.{ext}`、お知らせの画像（#682）が `announcements/<UUID>.{ext}`。スライドPDFを保存する `slides` は**非公開バケット**（`public = false`）で、参照はコンテンツの可視性に連動させる。書き込み系（INSERT / UPDATE / DELETE）は各バケットともコンテンツ管理者（admin / maintainer）に限定し、操作ごとに1本のポリシーへ統合している（`multiple_permissive_policies` 対策）。`get_user_role()` は `(select ...)` で包む。
 
 `slides` の SELECT ポリシーは、admin / maintainer はロールで無条件に許可（未公開プレビューのため。[機能設計書](./specification.md)2.12節）、それ以外は「`learning_contents.pdf_url = storage.objects.name` の行が存在し、そのフェーズ・テーマを含む3階層すべてが `is_published = true AND is_deleted = false`」の場合のみ許可する（`learning_contents → learning_phases → learning_themes` を JOIN）。
 

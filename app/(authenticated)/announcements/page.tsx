@@ -1,10 +1,8 @@
-import { Megaphone } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageTitle } from "@/app/components/PageTitle";
 import { SubmissionsPager } from "@/app/components/SubmissionsPager";
 import { ANNOUNCEMENTS_PAGE_SIZE } from "@/app/constants/announcements";
-import { formatDate } from "@/app/lib/format-date";
 import {
   calcTotalPages,
   parsePageParam,
@@ -15,8 +13,8 @@ import {
   getAnnouncementViewer,
 } from "@/app/services/api/announcements-server";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { AnnouncementListCard } from "./components/AnnouncementListCard";
 
 export default async function AnnouncementsPage({
   searchParams,
@@ -65,26 +63,14 @@ export default async function AnnouncementsPage({
             <Link
               key={announcement.id}
               href={`/announcements/${announcement.id}`}
-              className="block group"
+              className="block min-w-0 group"
             >
-              <Card className="transition-all hover:shadow-md hover:border-primary/20">
-                <CardContent className="flex items-center gap-3 py-4">
-                  <Megaphone className="h-5 w-5 shrink-0 text-primary" />
-                  <div className="min-w-0 flex-1">
-                    <p
-                      className={`truncate group-hover:text-primary ${announcement.isRead ? "" : "font-semibold"}`}
-                    >
-                      {announcement.title}
-                    </p>
-                    {announcement.published_at && (
-                      <p className="text-sm text-muted-foreground">
-                        {formatDate(announcement.published_at)}
-                      </p>
-                    )}
-                  </div>
-                  {!announcement.isRead && <Badge>未読</Badge>}
-                </CardContent>
-              </Card>
+              <AnnouncementListCard
+                title={announcement.title}
+                imageUrl={announcement.image_url}
+                publishedAt={announcement.published_at}
+                isRead={announcement.isRead}
+              />
             </Link>
           ))}
         </div>

@@ -885,6 +885,7 @@ describe("AnnouncementSchema（#254）", () => {
   const valid = {
     title: "  もくもく会のご案内  ",
     body: "本文",
+    image_url: null,
     target_statuses: ["active", "trial"],
     target_membership_types: null,
     send_email: true,

@@ -194,6 +194,7 @@ describe("ダッシュボードの未読のお知らせ（issue #254）", () => 
   const announcement = (id: number, isRead: boolean) => ({
     id,
     title: `お知らせ${id}`,
+    image_url: null,
     published_at: "2026-10-01T00:00:00Z",
     target_statuses: ["active"],
     target_membership_types: null,

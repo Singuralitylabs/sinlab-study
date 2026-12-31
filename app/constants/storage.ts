@@ -8,7 +8,7 @@ export const SLIDES_BUCKET = "slides";
  */
 export const SLIDE_SIGNED_URL_EXPIRES_IN_SECONDS = 60 * 60;
 
-/** Public bucket for Markdown images in text / slide articles (#376). */
+/** Public bucket for Markdown images in text / slide articles (#376) and announcements (#682). */
 export const CONTENT_IMAGES_BUCKET = "content-images";
 
 /** Max upload size for content images (matches the Storage bucket limit). */

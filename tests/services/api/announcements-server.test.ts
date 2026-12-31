@@ -29,6 +29,7 @@ function buildersOf(client: ReturnType<typeof mockClient>, table: string) {
 const row = (id: number, overrides: Record<string, unknown> = {}) => ({
   id,
   title: `お知らせ${id}`,
+  image_url: null,
   published_at: "2026-10-01T00:00:00Z",
   target_statuses: ["active", "trial"],
   target_membership_types: null,
@@ -181,6 +182,7 @@ describe("updateAnnouncement の公開日時", () => {
   const input = {
     title: "t",
     body: "b",
+    image_url: null,
     target_statuses: ["active" as const],
     target_membership_types: null,
     send_email: true,
@@ -240,6 +242,7 @@ describe("updateAnnouncement の対象変更とメールの一斉送信", () => 
   const input = {
     title: "t",
     body: "b",
+    image_url: null,
     target_statuses: ["trial" as const, "active" as const],
     target_membership_types: null,
     send_email: true,
