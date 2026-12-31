@@ -1012,7 +1012,7 @@ export function ContentForm({
             />
             <p className="text-xs text-muted-foreground">
               {canUploadContentImage
-                ? "PNG / JPEG / WebP / GIF（5MB以下）。カーソル位置に Markdown を挿入します。"
+                ? "PNG / JPEG / WebP / GIF（4MB以下）。カーソル位置に Markdown を挿入します。"
                 : "画像の挿入はコンテンツ保存後の編集画面から行えます。"}
             </p>
           </div>

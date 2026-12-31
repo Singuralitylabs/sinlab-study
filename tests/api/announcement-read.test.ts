@@ -31,6 +31,7 @@ beforeEach(() => {
       id: 5,
       title: "t",
       body: "b",
+      image_url: null,
       published_at: "2026-10-01T00:00:00Z",
       target_statuses: ["trial"],
       target_membership_types: null,

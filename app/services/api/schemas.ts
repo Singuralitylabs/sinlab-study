@@ -75,6 +75,7 @@ import {
 } from "@/app/constants/user";
 import { areAIChatLimitsValid } from "@/app/lib/ai-chat-limits";
 import { areAIReviewLimitsValid } from "@/app/lib/ai-review-limits";
+import { isAnnouncementImageUrl } from "@/app/lib/content-image-key";
 import { parseDisplayName } from "@/app/lib/display-name";
 import {
   EMAIL_TEMPLATE_KEYS,
@@ -1064,6 +1065,12 @@ export const AnnouncementSchema = z
       .refine((value) => value.length <= ANNOUNCEMENT_BODY_MAX_LENGTH, {
         message: `本文は${ANNOUNCEMENT_BODY_MAX_LENGTH}文字以内で入力してください`,
       }),
+    // Only images uploaded by the announcement image API: next/image refuses other hosts, so an
+    // arbitrary URL would break the student screens at render time.
+    image_url: z
+      .string({ message: "見出し画像の指定が不正です" })
+      .refine(isAnnouncementImageUrl, { message: "見出し画像の指定が不正です" })
+      .nullable(),
     target_statuses: z
       .array(z.enum(ANNOUNCEMENT_TARGET_STATUSES), {
         message: "対象ステータスを指定してください",

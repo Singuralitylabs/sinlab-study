@@ -1,11 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
-import {
-  CONTENT_IMAGE_ALLOWED_TYPES,
-  CONTENT_IMAGE_MAX_BYTES,
-  CONTENT_IMAGES_BUCKET,
-  type ContentImageMimeType,
-} from "@/app/constants/storage";
+import { CONTENT_IMAGES_BUCKET } from "@/app/constants/storage";
 import { USER_STATUS } from "@/app/constants/user";
+import { checkContentImageFile } from "@/app/lib/content-image-file";
 import {
   buildContentImageMarkdownRef,
   buildContentImageObjectKey,
@@ -47,15 +43,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const extension = CONTENT_IMAGE_ALLOWED_TYPES[file.type as ContentImageMimeType];
+    const { extension, error: fileError } = checkContentImageFile(file);
     if (!extension) {
-      return NextResponse.json(
-        { error: "PNG、JPEG、WebP、GIF形式の画像のみアップロード可能です" },
-        { status: 400 }
-      );
-    }
-    if (file.size > CONTENT_IMAGE_MAX_BYTES) {
-      return NextResponse.json({ error: "ファイルサイズは5MB以下にしてください" }, { status: 400 });
+      return NextResponse.json({ error: fileError }, { status: 400 });
     }
 
     const supabase = await createAdminSupabaseClient();

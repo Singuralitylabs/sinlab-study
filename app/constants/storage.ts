@@ -8,11 +8,14 @@ export const SLIDES_BUCKET = "slides";
  */
 export const SLIDE_SIGNED_URL_EXPIRES_IN_SECONDS = 60 * 60;
 
-/** Public bucket for Markdown images in text / slide articles (#376). */
+/** Public bucket for Markdown images in text / slide articles (#376) and announcements (#682). */
 export const CONTENT_IMAGES_BUCKET = "content-images";
 
-/** Max upload size for content images (matches the Storage bucket limit). */
-export const CONTENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+/**
+ * Max upload size for content images. Below the bucket limit (5 MiB) on purpose: Vercel rejects
+ * request bodies over 4.5 MB with a 413 before the route runs, so the user would get no reason.
+ */
+export const CONTENT_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 export const CONTENT_IMAGE_ALLOWED_TYPES = {
   "image/png": "png",

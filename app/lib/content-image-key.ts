@@ -17,6 +17,32 @@ export function buildContentImageObjectKey({
 }
 
 /**
+ * Announcement images live in the same bucket. The key has no announcement id because images are
+ * uploaded while a new announcement is still unsaved.
+ */
+export function buildAnnouncementImageObjectKey({
+  extension,
+  randomId,
+}: {
+  extension: string;
+  randomId: string;
+}): string {
+  return `announcements/${randomId}.${extension}`;
+}
+
+const ANNOUNCEMENT_IMAGE_URL =
+  /^\/storage\/v1\/object\/public\/content-images\/announcements\/[0-9a-f-]{36}\.(?:png|jpg|webp|gif)$/;
+
+/** Value stored in announcements.image_url (host-less path; resolveStorageUrl() adds the host). */
+export function buildAnnouncementImageUrl(objectKey: string): string {
+  return `/storage/v1/object/public/${CONTENT_IMAGES_BUCKET}/${objectKey}`;
+}
+
+export function isAnnouncementImageUrl(value: string): boolean {
+  return ANNOUNCEMENT_IMAGE_URL.test(value);
+}
+
+/**
  * Markdown-ready reference using the storage placeholder (not a full URL), so the saved body stays
  * environment-independent. resolveMarkdownStorageUrls() expands it at display time.
  */

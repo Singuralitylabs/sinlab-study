@@ -34,6 +34,7 @@ import { fetchUserDisplayName } from "@/app/services/api/user-profile-server";
 import { canUseReviewList, checkInstructorPermissions } from "@/app/services/auth/permissions";
 import { getServerAuth } from "@/app/services/auth/server-auth";
 import { Card, CardContent } from "@/components/ui/card";
+import { AnnouncementThumbnail } from "./announcements/components/AnnouncementThumbnail";
 import { ContinueLearningCard } from "./components/ContinueLearningCard";
 import {
   buildGettingStartedItems,
@@ -195,11 +196,27 @@ export default async function HomePage() {
                     href={`/announcements/${announcement.id}`}
                     className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-accent"
                   >
-                    <span className="truncate font-medium">{announcement.title}</span>
-                    {announcement.published_at && (
-                      <span className="shrink-0 text-sm text-muted-foreground">
-                        {formatDate(announcement.published_at)}
-                      </span>
+                    {announcement.image_url ? (
+                      <>
+                        <AnnouncementThumbnail imageUrl={announcement.image_url} className="w-20" />
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-2 font-medium">{announcement.title}</span>
+                          {announcement.published_at && (
+                            <span className="block text-sm text-muted-foreground">
+                              {formatDate(announcement.published_at)}
+                            </span>
+                          )}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="truncate font-medium">{announcement.title}</span>
+                        {announcement.published_at && (
+                          <span className="shrink-0 text-sm text-muted-foreground">
+                            {formatDate(announcement.published_at)}
+                          </span>
+                        )}
+                      </>
                     )}
                   </Link>
                 </li>

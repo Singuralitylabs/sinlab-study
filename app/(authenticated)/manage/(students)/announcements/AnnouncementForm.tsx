@@ -1,8 +1,11 @@
 "use client";
 
-import { Loader2, Save } from "lucide-react";
+import { Eye, EyeOff, Loader2, Save, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { AnnouncementArticle } from "@/app/(authenticated)/announcements/components/AnnouncementArticle";
+import { AnnouncementListCard } from "@/app/(authenticated)/announcements/components/AnnouncementListCard";
+import { AnnouncementThumbnail } from "@/app/(authenticated)/announcements/components/AnnouncementThumbnail";
 import {
   ANNOUNCEMENT_BODY_MAX_LENGTH,
   ANNOUNCEMENT_MEMBERSHIP_LABELS,
@@ -11,6 +14,7 @@ import {
   ANNOUNCEMENT_TITLE_MAX_LENGTH,
 } from "@/app/constants/announcements";
 import { MEMBERSHIP_TYPES, USER_STATUS } from "@/app/constants/user";
+import { insertMarkdownAtSelection } from "@/app/lib/content-image-key";
 import { formatDate } from "@/app/lib/format-date";
 import type { Announcement, MembershipType, UserStatusType } from "@/app/types";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -19,6 +23,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { AnnouncementImageButton } from "./AnnouncementImageButton";
 
 interface AnnouncementFormProps {
   initialData?: Announcement;
@@ -36,6 +41,11 @@ export function AnnouncementForm({ initialData, mode }: AnnouncementFormProps) {
 
   const [title, setTitle] = useState(initialData?.title ?? "");
   const [body, setBody] = useState(initialData?.body ?? "");
+  const [imageUrl, setImageUrl] = useState(initialData?.image_url ?? null);
+  const [uploadingCount, setUploadingCount] = useState(0);
+  const [showPreview, setShowPreview] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const bodyFocusedRef = useRef(false);
   const [targetStatuses, setTargetStatuses] = useState<UserStatusType[]>(
     (initialData?.target_statuses as UserStatusType[] | undefined) ?? [
       ...ANNOUNCEMENT_TARGET_STATUSES,
@@ -57,6 +67,34 @@ export function AnnouncementForm({ initialData, mode }: AnnouncementFormProps) {
   const membershipConflictsWithTrial =
     !allMembershipTypes && targetStatuses.includes(USER_STATUS.TRIAL);
 
+  const handleUploadingChange = (uploading: boolean) =>
+    setUploadingCount((count) => count + (uploading ? 1 : -1));
+
+  const insertBodyImage = (markdownPath: string) => {
+    const textarea = bodyRef.current;
+    if (!textarea) {
+      return;
+    }
+    // Read the textarea rather than `body`: this runs after the upload, and `body` would be the
+    // text from when the file was chosen, dropping anything typed since.
+    const current = textarea.value;
+    const image = `![画像](${markdownPath})`;
+    // Before the first focus the caret position is meaningless, so add the image at the end.
+    const { next, caret } = bodyFocusedRef.current
+      ? insertMarkdownAtSelection(current, textarea.selectionStart, textarea.selectionEnd, image)
+      : insertMarkdownAtSelection(
+          current,
+          current.length,
+          current.length,
+          current.trim() ? `\n\n${image}` : image
+        );
+    setBody(next);
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(caret, caret);
+    });
+  };
+
   const handleSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
@@ -65,6 +103,7 @@ export function AnnouncementForm({ initialData, mode }: AnnouncementFormProps) {
     const payload = {
       title,
       body,
+      image_url: imageUrl,
       target_statuses: targetStatuses,
       target_membership_types: allMembershipTypes ? null : membershipTypes,
       send_email: sendEmail,
@@ -113,19 +152,99 @@ export function AnnouncementForm({ initialData, mode }: AnnouncementFormProps) {
           </div>
 
           <div className="space-y-2">
+            <p className="text-sm font-medium">見出し画像（任意）</p>
+            {imageUrl && <AnnouncementThumbnail imageUrl={imageUrl} className="w-64" />}
+            <div className="flex flex-wrap items-center gap-2">
+              <AnnouncementImageButton
+                label={imageUrl ? "見出し画像を差し替える" : "見出し画像を選ぶ"}
+                onUploaded={(image) => setImageUrl(image.imageUrl)}
+                onUploadingChange={handleUploadingChange}
+              />
+              {imageUrl && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => setImageUrl(null)}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  見出し画像を外す
+                </Button>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              ホームの「未読のお知らせ」と一覧に小さく、詳細の先頭に大きく表示します。横長（16:9、横幅
+              1280px 以上）の画像がおすすめです。
+            </p>
+          </div>
+
+          <div className="space-y-2">
             <Label htmlFor="body">本文（Markdown）</Label>
             <Textarea
               id="body"
+              ref={bodyRef}
+              onFocus={() => {
+                bodyFocusedRef.current = true;
+              }}
               value={body}
               onChange={(e) => setBody(e.target.value)}
               maxLength={ANNOUNCEMENT_BODY_MAX_LENGTH}
               className="min-h-[240px] font-mono text-sm"
               required
             />
+            <div className="flex flex-wrap items-center gap-2">
+              <AnnouncementImageButton
+                label="本文に画像を挿入"
+                onUploaded={(image) => insertBodyImage(image.markdownPath)}
+                onUploadingChange={handleUploadingChange}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                aria-expanded={showPreview}
+                onClick={() => setShowPreview((shown) => !shown)}
+              >
+                {showPreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {showPreview ? "プレビューを閉じる" : "プレビュー"}
+              </Button>
+            </div>
             <p className="text-sm text-muted-foreground">
               見出し（#）・箇条書き（-）・太字（**）・リンク（[文字](https://...)）が使えます。
+              画像はカーソルの位置に入ります。![画像]
+              の「画像」を、画像の説明に書き換えてください（メールと読み上げで使います）。
+            </p>
+            <p className="text-sm text-muted-foreground">
+              画像は PNG / JPEG / WebP /
+              GIF（4MB以下）。公開前や対象を絞ったお知らせの画像も、画像の URL
+              を知っている人は誰でも見られます。個人情報や、限られた人にだけ見せたい内容は入れないでください。
             </p>
           </div>
+
+          {showPreview && (
+            <section
+              aria-label="プレビュー"
+              className="space-y-4 rounded-md border bg-muted/40 p-4"
+            >
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  一覧での見え方（ホームでは、見出し画像とタイトルが小さく並びます）
+                </p>
+                <AnnouncementListCard
+                  title={title.trim() || "（タイトル未入力）"}
+                  imageUrl={imageUrl}
+                  publishedAt={initialData?.published_at ?? null}
+                  isRead={false}
+                />
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">詳細での見え方</p>
+                <AnnouncementArticle imageUrl={imageUrl} body={body} />
+              </div>
+            </section>
+          )}
 
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">対象ステータス</legend>
@@ -198,6 +317,8 @@ export function AnnouncementForm({ initialData, mode }: AnnouncementFormProps) {
               メールはこの画面からすぐには送らず、公開後の毎朝のバッチ（JST 8 時台）で送ります。
               宛先はこのお知らせがアプリ内で見えるユーザー全員です（運営ロールのユーザーも含みます）。
               対象者が多い日は数日に分けて送ります。配信停止しているユーザーには送りません。
+              画像はメールには載らず、本文中の画像は「［画像:
+              説明］」の文字になります。大事な内容は文章にも書いてください。
               送信を始めた後に対象を変更した場合は、まだ送っていない対象者にだけ次のバッチから送ります（送信済みの人には再送しません）。
               {initialData?.email_sent_at &&
                 `（送信済み: ${formatDate(initialData.email_sent_at)}）`}
@@ -226,6 +347,7 @@ export function AnnouncementForm({ initialData, mode }: AnnouncementFormProps) {
               type="submit"
               disabled={
                 isLoading ||
+                uploadingCount > 0 ||
                 !title.trim() ||
                 !body.trim() ||
                 targetStatuses.length === 0 ||

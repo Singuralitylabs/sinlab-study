@@ -360,6 +360,7 @@ export type Database = {
           created_by: number | null;
           email_sent_at: string | null;
           id: number;
+          image_url: string | null;
           is_deleted: boolean;
           published_at: string | null;
           push_sent_at: string | null;
@@ -376,6 +377,7 @@ export type Database = {
           created_by?: number | null;
           email_sent_at?: string | null;
           id?: number;
+          image_url?: string | null;
           is_deleted?: boolean;
           published_at?: string | null;
           push_sent_at?: string | null;
@@ -391,6 +393,7 @@ export type Database = {
           created_by?: number | null;
           email_sent_at?: string | null;
           id?: number;
+          image_url?: string | null;
           is_deleted?: boolean;
           published_at?: string | null;
           push_sent_at?: string | null;

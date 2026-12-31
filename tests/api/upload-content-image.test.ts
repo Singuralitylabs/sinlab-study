@@ -89,7 +89,7 @@ describe("POST /api/upload-content-image", () => {
   });
 
   it("サイズ超過は400", async () => {
-    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "a.png", {
+    const big = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "a.png", {
       type: "image/png",
     });
     const res = await POST(request(big) as never);

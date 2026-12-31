@@ -95,6 +95,38 @@ describe("markdownToEmailHtml", () => {
   });
 });
 
+describe("画像", () => {
+  const src = "{{SUPABASE_STORAGE_URL}}/content-images/announcements/a.png";
+
+  it("画像は載せず、説明の文字に置き換える（記法や置き換え前の URL を残さない）", () => {
+    const body = `手順は次の図のとおりです。\n\n![新しい <ホーム> 画面](${src} "w=400")\n\n![画像](${src})`;
+    expect(markdownToEmailText(body)).toBe(
+      "手順は次の図のとおりです。\n\n［画像: 新しい <ホーム> 画面］\n\n［画像］"
+    );
+    const html = markdownToEmailHtml(body);
+    expect(html).toContain("［画像: 新しい &lt;ホーム&gt; 画面］");
+    expect(html).not.toMatch(/<img|SUPABASE_STORAGE_URL|!\[/);
+  });
+
+  it("説明に [ ] がある画像や、太字の中の画像も文字に置き換える", () => {
+    expect(markdownToEmailText(`![[新]ホーム画面](${src})`)).toBe("［画像: [新]ホーム画面］");
+    expect(markdownToEmailText(`**新機能 ![画像](${src})**`)).toBe("新機能 ［画像］");
+    expect(markdownToEmailHtml(`**新機能 ![画像](${src})**`)).toContain(
+      "<strong>新機能 ［画像］</strong>"
+    );
+  });
+
+  it("リンク付きの画像は、説明の文字をリンクにする", () => {
+    const body = `[![講座の表紙](${src})](https://study.example.com/learn/3)`;
+    expect(markdownToEmailText(body)).toBe(
+      "［画像: 講座の表紙］（https://study.example.com/learn/3）"
+    );
+    expect(markdownToEmailHtml(body)).toContain(
+      '<a href="https://study.example.com/learn/3" style="color:#2563eb;">［画像: 講座の表紙］</a>'
+    );
+  });
+});
+
 describe("悪意のある・壊れた入力でも短時間で終わる（Cron を止めない）", () => {
   const within = (fn: () => void, ms: number) => {
     const started = performance.now();
@@ -109,6 +141,10 @@ describe("悪意のある・壊れた入力でも短時間で終わる（Cron �
     ["閉じの無い ** が大量に並ぶ", "**".repeat(10_000)],
     ["閉じの無い ` が大量に並ぶ", "`".repeat(20_000)],
     ["リンクの途中で終わる", `[a](https://${"x".repeat(20_000)}`],
+    ["閉じの無い画像が大量に並ぶ", "![a](".repeat(4000)],
+    ["説明の中に [ ] が大量に並ぶ画像", "![[a]".repeat(4000)],
+    ["説明が閉じない画像", `![${"[a]".repeat(6000)}`],
+    ["閉じの無いリンク付き画像が大量に並ぶ", "[![a](".repeat(3300)],
     ["箇条書きの記号の後に長い空白", `- ${" ".repeat(19_990)}x`],
     ["番号付きリストの記号の後に長い空白", `1. ${" ".repeat(19_990)}x`],
   ])("%s", (_label, input) => {

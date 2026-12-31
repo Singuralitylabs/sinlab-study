@@ -23,7 +23,7 @@ type ServerClient = Awaited<ReturnType<typeof createServerSupabaseClient>>;
 /** Announcement shown on student screens (list and dashboard do not use the body). */
 export type AnnouncementSummary = Pick<
   Announcement,
-  "id" | "title" | "published_at" | "target_statuses" | "target_membership_types"
+  "id" | "title" | "image_url" | "published_at" | "target_statuses" | "target_membership_types"
 >;
 export type AnnouncementDetail = AnnouncementSummary & Pick<Announcement, "body">;
 export type AnnouncementWithReadState = AnnouncementSummary & { isRead: boolean };
@@ -35,7 +35,8 @@ export type AnnouncementViewer = {
   membershipType: string | null;
 };
 
-const SUMMARY_COLUMNS = "id, title, published_at, target_statuses, target_membership_types";
+const SUMMARY_COLUMNS =
+  "id, title, image_url, published_at, target_statuses, target_membership_types";
 const DETAIL_COLUMNS = `${SUMMARY_COLUMNS}, body`;
 
 /**
@@ -319,6 +320,7 @@ function toRow(input: AnnouncementInput) {
   return {
     title: input.title,
     body: input.body,
+    image_url: input.image_url,
     target_statuses: input.target_statuses,
     target_membership_types: input.target_membership_types,
     send_email: input.send_email,

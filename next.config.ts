@@ -17,6 +17,11 @@ if (supabaseUrlParts && supabaseProtocol) {
     hostname: supabaseUrlParts.hostname,
     pathname: "/storage/v1/object/public/thumbnails/**",
   });
+  remotePatterns.push({
+    protocol: supabaseProtocol,
+    hostname: supabaseUrlParts.hostname,
+    pathname: "/storage/v1/object/public/content-images/announcements/**",
+  });
 }
 
 // Script-restricting CSP directives are left out on purpose: the exercise preview is a srcdoc

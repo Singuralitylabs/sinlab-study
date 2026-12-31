@@ -16,6 +16,7 @@ import { getServerAuth } from "@/app/services/auth/server-auth";
 const body = {
   title: "もくもく会のご案内",
   body: "本文",
+  image_url: null,
   target_statuses: ["active"],
   target_membership_types: ["general"],
   send_email: true,
@@ -104,6 +105,17 @@ describe("お知らせ管理 API の入力検証", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error).toContain("お試しユーザーは対象にできません");
     expect(createAnnouncement).not.toHaveBeenCalled();
+  });
+
+  it("見出し画像は、お知らせ用にアップロードした画像だけを受け付ける", async () => {
+    const path = "/storage/v1/object/public/content-images";
+    const uploaded = `${path}/announcements/11111111-2222-3333-4444-555555555555.webp`;
+    expect((await POST(jsonRequest("POST", { ...body, image_url: uploaded }))).status).toBe(200);
+
+    for (const image_url of ["https://example.com/a.png", `${path}/content-1/a.png`, ""]) {
+      expect((await POST(jsonRequest("POST", { ...body, image_url }))).status).toBe(400);
+    }
+    expect(createAnnouncement).toHaveBeenCalledTimes(1);
   });
 
   it("不正な ID は 400、存在しない ID は 404", async () => {
