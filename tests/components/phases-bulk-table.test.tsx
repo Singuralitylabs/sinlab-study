@@ -29,13 +29,22 @@ const groups: PhaseBulkGroup[] = [
     key: "1",
     label: "テーマA",
     themePublished: true,
+    themeComingSoon: false,
     phases: [phase(1, "公開中の回", true, 2), phase(2, "準備済みの回", false, 3)],
   },
   {
     key: "2",
     label: "テーマB",
     themePublished: false,
+    themeComingSoon: false,
     phases: [phase(3, "空の回", false, 0)],
+  },
+  {
+    key: "3",
+    label: "テーマC",
+    themePublished: false,
+    themeComingSoon: true,
+    phases: [phase(4, "予告中の回", true, 1)],
   },
 ];
 
@@ -80,6 +89,7 @@ describe("PhasesBulkTable", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("1件のフェーズを非公開にしますか？");
     expect(document.body.textContent).toContain("公開中のコンテンツ2件");
+    expect(document.body.textContent).not.toContain("非公開にしても名前と説明が");
 
     await click(button("非公開にする"));
     expect(sentBody()).toEqual({ ids: [1], action: "unpublish" });
@@ -106,5 +116,14 @@ describe("PhasesBulkTable", () => {
 
   it("非公開のテーマは見出しで知らせる", () => {
     expect(document.body.textContent).toContain("テーマ非公開");
+  });
+
+  it("準備中テーマのフェーズは、非公開でも名前と説明が見えることを知らせる (#678)", async () => {
+    expect(document.body.textContent).toContain("テーマ準備中（非公開のフェーズも");
+
+    await click(checkbox("予告中の回を選択"));
+    await click(button("非公開"));
+
+    expect(document.body.textContent).toContain("非公開にしても名前と説明が受講生に見えます");
   });
 });

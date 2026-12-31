@@ -41,6 +41,8 @@ export interface PhaseBulkGroup {
   key: string;
   label: string;
   themePublished: boolean;
+  /** Unpublished but shown as coming soon: learners see its phase names either way (#678). */
+  themeComingSoon: boolean;
   phases: PhaseBulkRow[];
 }
 
@@ -85,6 +87,11 @@ export function PhasesBulkTable({ groups }: { groups: PhaseBulkGroup[] }) {
   const affectedContentCount = publishedSelected.reduce(
     (sum, phase) => sum + phase.publishedContentCount,
     0
+  );
+  const unpublishKeepsHeading = visibleGroups.some(
+    (group) =>
+      group.themeComingSoon &&
+      group.phases.some((phase) => phase.isPublished && selectedIds.has(phase.id))
   );
   // Publishing a phase with no published contents shows learners an empty phase.
   const emptyToPublish = selectedPhases.filter(
@@ -258,7 +265,9 @@ export function PhasesBulkTable({ groups }: { groups: PhaseBulkGroup[] }) {
                       </span>
                       {!group.themePublished && (
                         <Badge variant="outline" className="ml-2 font-normal">
-                          テーマ非公開（フェーズを公開しても受講生には見えません）
+                          {group.themeComingSoon
+                            ? "テーマ準備中（非公開のフェーズも、名前と説明が受講生に見えます）"
+                            : "テーマ非公開（フェーズを公開しても受講生には見えません）"}
                         </Badge>
                       )}
                     </TableCell>
@@ -323,6 +332,8 @@ export function PhasesBulkTable({ groups }: { groups: PhaseBulkGroup[] }) {
                 公開中のフェーズ{publishedSelected.length}件（公開中のコンテンツ
                 {affectedContentCount}
                 件）が受講生の画面から消え、完了率や修了の判定が変わります。受講生の進捗・提出は消えず、フェーズを公開に戻せば元の表示に戻ります。
+                {unpublishKeepsHeading &&
+                  "準備中として表示しているテーマのフェーズは、非公開にしても名前と説明が受講生に見えます。"}
               </DialogDescription>
             </DialogHeader>
           ) : (

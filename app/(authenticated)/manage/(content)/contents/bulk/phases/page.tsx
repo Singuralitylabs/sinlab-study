@@ -35,9 +35,7 @@ export default async function ManagePhasesBulkPage() {
     );
   }
 
-  const themePublished = new Map(
-    (themesResult.data ?? []).map((theme) => [theme.id, theme.is_published])
-  );
+  const themeById = new Map((themesResult.data ?? []).map((theme) => [theme.id, theme]));
 
   const contentCounts = new Map<number, { total: number; published: number }>();
   for (const content of contentsResult.data ?? []) {
@@ -53,10 +51,12 @@ export default async function ManagePhasesBulkPage() {
     const key = phase.theme ? String(phase.theme.id) : UNGROUPED_KEY;
     let group = groups.find((g) => g.key === key);
     if (!group) {
+      const theme = phase.theme ? themeById.get(phase.theme.id) : undefined;
       group = {
         key,
         label: phase.theme?.name ?? "未分類",
-        themePublished: phase.theme ? (themePublished.get(phase.theme.id) ?? false) : false,
+        themePublished: theme?.is_published ?? false,
+        themeComingSoon: theme ? !theme.is_published && theme.is_coming_soon : false,
         phases: [],
       };
       groups.push(group);

@@ -706,7 +706,7 @@ Docker上のローカルSupabaseスタック（`supabase/config.toml`）は CI �
 - RLSポリシーおよびアプリ側のクエリで `is_deleted = false` をフィルタ条件に含める
 
 ### 8.2 公開制御
-- `is_published` により公開/非公開を制御する。受講生には公開済みのみ表示され、管理者（admin / maintainer）は非公開を含め全件閲覧できる
+- `is_published` により公開/非公開を制御する。受講生には公開済みのみ表示され（準備中テーマの見出しとフェーズの名前・説明は例外。3.1節）、管理者（admin / maintainer）は非公開を含め全件閲覧できる
 - `learning_contents` はさらに `is_open_to_trial` を持ち、2つのフラグは AND で効く（`is_open_to_trial = true` でも `is_published = false` なら誰にも公開されない）
 
 ### 8.3 カスケード削除
