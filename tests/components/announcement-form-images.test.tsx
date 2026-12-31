@@ -51,11 +51,11 @@ async function render(props: Parameters<typeof AnnouncementForm>[0]) {
   await act(async () => root.render(createElement(AnnouncementForm, props)));
 }
 
-async function choose(label: string) {
+async function choose(label: string, file = new File(["png"], "a.png", { type: "image/png" })) {
   const input = container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
   Object.defineProperty(input, "files", {
     configurable: true,
-    value: [new File(["png"], "a.png", { type: "image/png" })],
+    value: [file],
   });
   await act(async () => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -120,14 +120,24 @@ describe("AnnouncementForm の画像", () => {
     await choose("本文に画像を挿入");
     expect(button("更新").disabled).toBe(true);
     await act(async () =>
-      finishUpload(
-        Response.json({ error: "ファイルサイズは5MB以下にしてください" }, { status: 400 })
-      )
+      finishUpload(Response.json({ error: "アップロードに失敗しました" }, { status: 500 }))
     );
 
     expect(button("更新").disabled).toBe(false);
-    expect(container.querySelector("[role=alert]")?.textContent).toContain("5MB以下");
+    expect(container.querySelector("[role=alert]")?.textContent).toContain("アップロードに失敗");
     expect(textarea().value).toBe("本文です。");
+  });
+
+  it("大きすぎる画像は送らずに、上限を伝える", async () => {
+    await render({ mode: "edit", initialData: saved });
+    await choose(
+      "本文に画像を挿入",
+      new File([new Uint8Array(4 * 1024 * 1024 + 1)], "a.gif", { type: "image/gif" })
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.querySelector("[role=alert]")?.textContent).toContain("4MB以下");
+    expect(button("更新").disabled).toBe(false);
   });
 
   it("見出し画像を選んで保存すると image_url を送り、外すと null を送る", async () => {

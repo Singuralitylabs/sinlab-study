@@ -53,7 +53,7 @@ describe("POST /api/manage/announcements/images", () => {
   it.each([
     ["ファイルなし", null],
     ["対応していない形式", new File(["x"], "a.svg", { type: "image/svg+xml" })],
-    ["5MB 超", new File([new Uint8Array(5 * 1024 * 1024 + 1)], "a.png", { type: "image/png" })],
+    ["4MB 超", new File([new Uint8Array(4 * 1024 * 1024 + 1)], "a.png", { type: "image/png" })],
   ])("%s は 400", async (_label, file) => {
     expect((await POST(request(file))).status).toBe(400);
     expect(upload).not.toHaveBeenCalled();

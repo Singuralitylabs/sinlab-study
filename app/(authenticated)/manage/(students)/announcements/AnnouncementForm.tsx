@@ -218,7 +218,7 @@ export function AnnouncementForm({ initialData, mode }: AnnouncementFormProps) {
             </p>
             <p className="text-sm text-muted-foreground">
               画像は PNG / JPEG / WebP /
-              GIF（5MB以下）。公開前や対象を絞ったお知らせの画像も、画像の URL
+              GIF（4MB以下）。公開前や対象を絞ったお知らせの画像も、画像の URL
               を知っている人は誰でも見られます。個人情報や、限られた人にだけ見せたい内容は入れないでください。
             </p>
           </div>

@@ -108,6 +108,14 @@ describe("画像", () => {
     expect(html).not.toMatch(/<img|SUPABASE_STORAGE_URL|!\[/);
   });
 
+  it("説明に [ ] がある画像や、太字の中の画像も文字に置き換える", () => {
+    expect(markdownToEmailText(`![[新]ホーム画面](${src})`)).toBe("［画像: [新]ホーム画面］");
+    expect(markdownToEmailText(`**新機能 ![画像](${src})**`)).toBe("新機能 ［画像］");
+    expect(markdownToEmailHtml(`**新機能 ![画像](${src})**`)).toContain(
+      "<strong>新機能 ［画像］</strong>"
+    );
+  });
+
   it("リンク付きの画像は、説明の文字をリンクにする", () => {
     const body = `[![講座の表紙](${src})](https://study.example.com/learn/3)`;
     expect(markdownToEmailText(body)).toBe(
@@ -134,6 +142,8 @@ describe("悪意のある・壊れた入力でも短時間で終わる（Cron �
     ["閉じの無い ` が大量に並ぶ", "`".repeat(20_000)],
     ["リンクの途中で終わる", `[a](https://${"x".repeat(20_000)}`],
     ["閉じの無い画像が大量に並ぶ", "![a](".repeat(4000)],
+    ["説明の中に [ ] が大量に並ぶ画像", "![[a]".repeat(4000)],
+    ["説明が閉じない画像", `![${"[a]".repeat(6000)}`],
     ["閉じの無いリンク付き画像が大量に並ぶ", "[![a](".repeat(3300)],
     ["箇条書きの記号の後に長い空白", `- ${" ".repeat(19_990)}x`],
     ["番号付きリストの記号の後に長い空白", `1. ${" ".repeat(19_990)}x`],

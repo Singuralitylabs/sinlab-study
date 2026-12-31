@@ -13,7 +13,7 @@ export function checkContentImageFile(
     return { extension: null, error: "PNG、JPEG、WebP、GIF形式の画像のみアップロード可能です" };
   }
   if (file.size > CONTENT_IMAGE_MAX_BYTES) {
-    return { extension: null, error: "ファイルサイズは5MB以下にしてください" };
+    return { extension: null, error: "ファイルサイズは4MB以下にしてください" };
   }
   return { extension, error: null };
 }

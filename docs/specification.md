@@ -1086,7 +1086,7 @@ Storage オブジェクトの削除に失敗した場合も、DB参照は既に�
 
 **処理フロー**:
 1. `getServerAuth()` で認証。未認証 401、`rejected` / 権限なし 403（admin / maintainer のみ）
-2. ファイル形式（PNG / JPEG / WebP / GIF）・サイズ（`CONTENT_IMAGE_MAX_BYTES`、5MB）・`contentId`（正の整数）を検証
+2. ファイル形式（PNG / JPEG / WebP / GIF）・サイズ（`CONTENT_IMAGE_MAX_BYTES`、4MB。Vercel のリクエスト本文の上限 4.5MB を超えると、API に届く前に拒否されて理由を出せないため、バケットの上限 5MiB より小さくする）・`contentId`（正の整数）を検証
 3. 対象コンテンツの存在確認（`is_deleted = false`）。無ければ 404
 4. `content-images` バケットへアップロード（上書きしない）
 5. プレースホルダ付き参照を返却

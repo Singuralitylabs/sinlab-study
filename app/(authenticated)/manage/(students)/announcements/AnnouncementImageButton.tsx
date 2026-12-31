@@ -2,6 +2,7 @@
 
 import { ImagePlus, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { checkContentImageFile } from "@/app/lib/content-image-file";
 import { Button } from "@/components/ui/button";
 
 export type UploadedAnnouncementImage = { markdownPath: string; imageUrl: string };
@@ -28,9 +29,15 @@ export function AnnouncementImageButton({
     if (!file) {
       return;
     }
+    // Checked here too because a body over Vercel's limit never reaches the API's own message.
+    const { error: fileError } = checkContentImageFile(file);
+    setError(fileError);
+    if (fileError) {
+      input.value = "";
+      return;
+    }
     setIsUploading(true);
     onUploadingChange(true);
-    setError(null);
     try {
       const formData = new FormData();
       formData.append("file", file);

@@ -120,12 +120,15 @@ function parseBlocks(markdown: string): Block[] {
  * Match inline decorations (inline code, links, bold) in a single scan. Substituting them one after
  * another would apply later substitutions inside the attributes of an already-built `<a
  * href="...">` or inside code, corrupting HTML/URLs, so no other decoration is applied inside a
- * matched range. The linked-image form comes before the link form, which would otherwise match its
- * `[![...](...)` part and leave the rest as raw Markdown. Cap the characters read per match (even lines full of unclosed `[` / `**` / `` `
- * `` stop each scan at the cap, so time stays roughly proportional to line length).
+ * matched range. Bold is the exception: its content is rendered again so an image or link inside it
+ * does not stay as raw Markdown (it cannot contain `*`, so this never nests further). An image
+ * description may contain one level of `[ ]`. The linked-image form comes before the link form,
+ * which would otherwise match its `[![...](...)` part and leave the rest as raw Markdown. Cap the
+ * characters read per match (even lines full of unclosed `[` / `**` / `` ` `` stop each scan at the
+ * cap, so time stays roughly proportional to line length).
  */
 const INLINE =
-  /`([^`\n]{1,300})`|\[!\[([^\]\n]{0,300})\]\([^)\n]{1,2000}\)\]\((https?:\/\/[^\s)]{1,2000})\)|!\[([^\]\n]{0,300})\]\([^)\n]{1,2000}\)|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)|\*\*([^*\n]{1,300})\*\*/g;
+  /`([^`\n]{1,300})`|\[!\[((?:[^[\]\n]|\[[^[\]\n]{0,300}\]){0,300})\]\([^)\n]{1,2000}\)\]\((https?:\/\/[^\s)]{1,2000})\)|!\[((?:[^[\]\n]|\[[^[\]\n]{0,300}\]){0,300})\]\([^)\n]{1,2000}\)|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,2000})\)|\*\*([^*\n]{1,300})\*\*/g;
 
 /** "画像" is the description the upload button inserts, so it adds nothing to the label. */
 function imageLabel(alt: string): string {
@@ -155,7 +158,8 @@ function renderInline(raw: string, format: "text" | "html"): string {
           ? `<a href="${escapeHtml(linkUrl)}" style="color:#2563eb;">${escapeHtml(linkText)}</a>`
           : `${linkText}（${linkUrl}）`;
     } else {
-      output += format === "html" ? `<strong>${escapeHtml(bold)}</strong>` : bold;
+      const content = renderInline(bold, format);
+      output += format === "html" ? `<strong>${content}</strong>` : content;
     }
     last = match.index + whole.length;
   }
